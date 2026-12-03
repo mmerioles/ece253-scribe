@@ -18,16 +18,45 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from jiwer import cer, wer
+try:
+    from jiwer import cer, wer
+except ImportError:  # same corpus-level definition as jiwer: total edits / total reference length
+    def _lev(a, b):
+        prev = list(range(len(b) + 1))
+        for i, ca in enumerate(a, 1):
+            cur = [i]
+            for j, cb in enumerate(b, 1):
+                cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+            prev = cur
+        return prev[-1]
+
+    def cer(refs, preds):
+        return sum(_lev(r, p) for r, p in zip(refs, preds)) / max(sum(len(r) for r in refs), 1)
+
+    def wer(refs, preds):
+        return sum(_lev(r.split(), p.split()) for r, p in zip(refs, preds)) / max(sum(len(r.split()) for r in refs), 1)
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from main import normalize  # noqa: E402  (same normalization as the shared evaluator)
+try:
+    from main import normalize  # noqa: E402  (same normalization as the shared evaluator)
+except ImportError:  # main.py pulls in torch/jiwer; keep this script usable without them
+    import unicodedata
+
+    def normalize(text):
+        text = unicodedata.normalize("NFKC", text).casefold()
+        text = "".join(c for c in text if not unicodedata.category(c).startswith("P"))
+        return " ".join(text.split())
 
 NAME = re.compile(r"^(?P<writer>[a-z]+)_(?P<page>p\d+)_(?P<cond>[a-z_]+?)(?:__(?P<method>[a-z0-9]+))?$")
 COND_ORDER = ["clean", "blur_motion_mild", "blur_motion_severe", "blur_defocus_moderate"]
-METHOD_ORDER = ["none", "ctrl", "l0"]
-METHOD_LABEL = {"none": "original photo", "ctrl": "resized control", "l0": "L0 blind deblur"}
+METHOD_ORDER = ["none", "ctrl", "cn", "cnf", "l0", "l0v2", "l0v2f", "nafnet0", "nafnet"]
+METHOD_LABEL = {"none": "original photo", "ctrl": "resized control", "cn": "contrast-stretch only",
+                "cnf": "flatten + contrast-stretch only",
+                "l0": "L0 blind deblur (v1)", "l0v2": "L0 blind deblur v2 (pencil fix)",
+                "l0v2f": "L0 blind deblur v2 + illumination flattening",
+                "nafnet0": "NAFNet (GoPro weights, zero-shot)", "nafnet": "NAFNet (fine-tuned)"}
+SEVERITY_ORDER = ["clean", "light", "moderate", "heavy", "unlabelled"]
 
 
 def main() -> int:
@@ -35,7 +64,18 @@ def main() -> int:
     ap.add_argument("--outputs", type=Path, default=Path(__file__).resolve().parent / "outputs")
     ap.add_argument("--csv", type=Path, default=None)
     ap.add_argument("--strict", action="store_true", help="use raw text instead of normalized")
+    ap.add_argument("--severity", type=Path, default=None,
+                    help="blur/severity.csv from relabel_severity.py: group rows by MEASURED severity "
+                         "(light / moderate / heavy) instead of the shutter-setting condition")
+    ap.add_argument("--split-instrument", action="store_true",
+                    help="also split pen (p01-p07) vs pencil (p08-p10) pages")
     args = ap.parse_args()
+    measured = {}
+    if args.severity:
+        with args.severity.open(encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                measured[(row["page"], row["condition"])] = row["measured"]
+    PENCIL = {"p08", "p09", "p10"}
 
     groups: dict[tuple[str, str], tuple[list[str], list[str], set[str]]] = defaultdict(lambda: ([], [], set()))
     for comp in sorted(args.outputs.glob("*/comparison.csv")):
@@ -43,6 +83,11 @@ def main() -> int:
         if not m:
             continue
         cond, method = m.group("cond"), m.group("method") or "none"
+        page = m.group("page")
+        if args.severity and cond != "clean":
+            cond = measured.get((page, cond), "unlabelled")
+        if args.split_instrument:
+            cond = f"{cond} / {'pencil' if page in PENCIL else 'pen'}"
         refs, preds, pages = groups[(cond, method)]
         with comp.open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
@@ -51,10 +96,12 @@ def main() -> int:
                     r, p = normalize(r), normalize(p)
                 refs.append(r)
                 preds.append(p)
-        pages.add(m.group("page"))
+        pages.add(page)
 
     rows = []
-    for cond in COND_ORDER + sorted({c for c, _ in groups} - set(COND_ORDER)):
+    base_order = SEVERITY_ORDER if args.severity else COND_ORDER
+    conds = sorted({c for c, _ in groups}, key=lambda c: (next((i for i, b in enumerate(base_order) if c.startswith(b)), 99), c))
+    for cond in conds:
         for method in METHOD_ORDER:
             if (cond, method) not in groups:
                 continue
