@@ -343,6 +343,18 @@ def run(front_path, back_path, output, max_side=6000, already_mirrored=False, pa
     report['minimal'] = dict(touched_fraction=float(minimal['touched'][valid].mean()),
                              front_ink_in_bleed_fraction=float(minimal['ink'][valid].mean()),
                              bleed_rgb_ratio=minimal['bleed_ratio'])
+    if save == 'minimal':
+        # Batch export: identical restoration, without unrelated cleanup experiments.
+        from remove_bleed import rowley_brooke_restore
+        rb_out, _ = rowley_brooke_restore(front, state['labels'], valid, plate=state['plate'])
+        images = {'input': front, 'rowley_brooke': rb_out, 'minimal': minimal['output'],
+                  'minimal_protection_off': ablations['minimal_protection_off'],
+                  'aligned_back_dense': back}
+        for name, array in images.items():
+            Image.fromarray(array).save(output/f'{name}.png', compress_level=1)
+        report['elapsed_seconds'] = time.perf_counter()-start
+        (output/'recover_run.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+        return report, state, result
     if save:
         Image.fromarray(minimal['output']).save(output/'minimal.png')
         # Rowley-Brooke 2013 Sec. 3.3 baseline on the SAME registration, labels and plate as ours,
