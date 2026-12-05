@@ -8,10 +8,11 @@ Variants (none reads back.jpg, truth.txt or the line boxes during restoration):
   otsu, sauvola   threshold-only controls: what binarising alone buys
   degan_official  DE-GAN with the authors' binarisation weights and 0.95 threshold
   degan_bleed     DE-GAN fine-tuned on synthetic bleed (train.py); threshold from synthetic validation
-  degan_bleed_despeckled  the same output with ink specks under 20 px removed
 
-Images go to bleed/outputs/learned/<variant>/sheetNN/front-NN.png at a 2000 px long
-side, keeping the aspect ratio so the fractional line boxes still apply.
+Images go to bleed/outputs/learned/<variant>/sheetNN/front-NN.png. Controls and the
+official weights run at a 2000 px long side; the fine-tuned model runs at the long
+side saved with its weights (3000 px). The aspect ratio is kept, so the fractional
+line boxes still apply.
 """
 import argparse
 import contextlib
@@ -34,8 +35,7 @@ from main import MODEL, REVISION, evaluate, normalize, read_inputs
 
 LONG_SIDE = 2000
 OUTPUT = ROOT / 'bleed/outputs/learned'
-VARIANTS = ['input', 'otsu', 'sauvola', 'degan_official', 'degan_bleed', 'degan_bleed_despeckled']
-SPECK_AREA = 20  # px at the working resolution; chosen on the development sheets
+VARIANTS = ['input', 'otsu', 'sauvola', 'degan_official', 'degan_bleed']
 CLASSICAL = ROOT / 'bleed/results/classic/summary.json'
 # Sheets whose outputs were looked at while the synthetic generator was designed.
 DEVELOPMENT_SHEETS = ['sheet04', 'sheet08']
@@ -61,13 +61,6 @@ def sauvola(gray, window=51, k=0.2, r=0.5):
     return (gray > mean * (1 + k * (std / r - 1))).astype(np.uint8) * 255
 
 
-def despeckle(binary, area=SPECK_AREA):
-    """Remove 8-connected ink components smaller than `area` pixels."""
-    count, labels, stats, _ = cv2.connectedComponentsWithStats((binary == 0).astype(np.uint8), connectivity=8)
-    keep = np.flatnonzero(stats[:, cv2.CC_STAT_AREA] >= area)
-    return np.where(np.isin(labels, keep[keep > 0]), 0, 255).astype(np.uint8)
-
-
 class Restorer:
     def __init__(self, bleed_weights):
         self.bleed_weights = bleed_weights
@@ -78,21 +71,24 @@ class Restorer:
             path = WEIGHTS / 'degan_official_binarization.pt' if name == 'degan_official' else self.bleed_weights
             if not path.exists():
                 raise FileNotFoundError(f'{path} is missing; see bleed/learned/README.md')
-            threshold = OFFICIAL_THRESHOLD
+            threshold, long_side = OFFICIAL_THRESHOLD, LONG_SIDE
             if name == 'degan_bleed':
                 import torch
-                threshold = torch.load(path, map_location='cpu', weights_only=True)['threshold']
-            self.models[name] = load_generator(path), threshold
+                saved = torch.load(path, map_location='cpu', weights_only=True)
+                threshold, long_side = saved['threshold'], saved.get('long_side', LONG_SIDE)
+            self.models[name] = load_generator(path), threshold, long_side
         return self.models[name]
+
+    def long_side(self, name):
+        """Resolution a variant runs at: the fine-tuned model stores its own."""
+        return self.model('degan_bleed')[2] if name.startswith('degan_bleed') else LONG_SIDE
 
     def __call__(self, name, gray):
         if name == 'otsu':
             return otsu(gray)
         if name == 'sauvola':
             return sauvola(gray)
-        if name == 'degan_bleed_despeckled':
-            return despeckle(self('degan_bleed', gray))
-        generator, threshold = self.model(name)
+        generator, threshold, _ = self.model(name)
         return binarize(enhance(generator, gray), threshold)
 
 
@@ -137,20 +133,22 @@ def main():
     seconds = {v: [] for v in args.variants}
     for front in fronts:
         key = f'{front.parent.name}/{front.stem}'
-        gray = None
+        grays = {}
         for variant in args.variants:
             target = OUTPUT / label[variant] / f'{key}.png'
             if variant == 'input' or (target.exists() and not args.redo):
                 continue
-            gray = load_gray(front) if gray is None else gray
+            side = restore.long_side(variant)
+            if side not in grays:
+                grays[side] = load_gray(front, side)
             start = time.time()
-            image = restore(variant, gray)
+            image = restore(variant, grays[side])
             seconds[variant].append(time.time() - start)
             target.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray(image).save(target)
         print(f'restored {key}', flush=True)
 
-    report = {'long_side': LONG_SIDE, 'model': MODEL, 'revision': REVISION, 'weights': str(args.weights.name),
+    report = {'long_side': {label[v]: restore.long_side(v) for v in args.variants if v != 'input'}, 'model': MODEL, 'revision': REVISION, 'weights': str(args.weights.name),
               'development_sheets': DEVELOPMENT_SHEETS,
               'mean_restore_seconds': {label[v]: float(np.mean(s)) for v, s in seconds.items() if s}}
     if args.ocr:

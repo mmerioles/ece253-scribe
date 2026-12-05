@@ -1,5 +1,10 @@
 {
-  "long_side": 2000,
+  "long_side": {
+    "otsu": 2000,
+    "sauvola": 2000,
+    "degan_official": 2000,
+    "degan_bleed": 3000
+  },
   "model": "microsoft/trocr-base-handwritten",
   "revision": "eaacaf452b06415df8f10bb6fad3a4c11e609406",
   "development_sheets": [
@@ -7,7 +12,7 @@
     "sheet08"
   ],
   "mean_restore_seconds": {
-    "degan_bleed": 1.4254518478147444
+    "degan_bleed": 9.46527865625197
   },
   "scores": {
     "all": {
@@ -42,9 +47,9 @@
       "degan_bleed": {
         "captures": 31,
         "line_count": 310,
-        "normalized_cer": 0.4854258675078864,
-        "normalized_wer": 0.7593360995850622,
-        "exact_lines": 8
+        "normalized_cer": 0.30006309148264987,
+        "normalized_wer": 0.5186721991701245,
+        "exact_lines": 40
       }
     },
     "classical_processed_28": {
@@ -79,9 +84,9 @@
       "degan_bleed": {
         "captures": 28,
         "line_count": 280,
-        "normalized_cer": 0.5060779656280564,
-        "normalized_wer": 0.7729357798165137,
-        "exact_lines": 6
+        "normalized_cer": 0.28321922593265336,
+        "normalized_wer": 0.49311926605504586,
+        "exact_lines": 40
       }
     },
     "sheet05": {
@@ -116,9 +121,9 @@
       "degan_bleed": {
         "captures": 3,
         "line_count": 30,
-        "normalized_cer": 0.29296875,
-        "normalized_wer": 0.6304347826086957,
-        "exact_lines": 2
+        "normalized_cer": 0.45703125,
+        "normalized_wer": 0.7608695652173914,
+        "exact_lines": 0
       }
     },
     "excluding_development_sheets": {
@@ -153,9 +158,9 @@
       "degan_bleed": {
         "captures": 22,
         "line_count": 220,
-        "normalized_cer": 0.4946657183499289,
-        "normalized_wer": 0.7516908212560387,
-        "exact_lines": 3
+        "normalized_cer": 0.28787339971550496,
+        "normalized_wer": 0.4956521739130435,
+        "exact_lines": 23
       }
     }
   },
@@ -209,16 +214,16 @@
       "sheet10": 0.9987228607918263
     },
     "degan_bleed": {
-      "sheet01": 0.33986928104575165,
-      "sheet02": 0.62109375,
-      "sheet03": 0.350210970464135,
-      "sheet04": 0.30980392156862746,
-      "sheet05": 0.29296875,
-      "sheet06": 0.6338582677165354,
-      "sheet07": 0.4543114543114543,
-      "sheet08": 0.78515625,
-      "sheet09": 0.4962686567164179,
-      "sheet10": 0.5108556832694764
+      "sheet01": 0.403921568627451,
+      "sheet02": 0.75,
+      "sheet03": 0.1279887482419128,
+      "sheet04": 0.06143790849673202,
+      "sheet05": 0.45703125,
+      "sheet06": 0.26476377952755903,
+      "sheet07": 0.148005148005148,
+      "sheet08": 0.4700520833333333,
+      "sheet09": 0.1654228855721393,
+      "sheet10": 0.16091954022988506
     }
   },
   "per_capture": {
@@ -355,41 +360,41 @@
       "sheet10/front-03": 0.9616858237547893
     },
     "degan_bleed": {
-      "sheet01/front-01": 0.2235294117647059,
-      "sheet01/front-02": 0.2549019607843137,
-      "sheet01/front-03": 0.5411764705882353,
-      "sheet02/front-01": 0.5859375,
-      "sheet02/front-02": 0.73046875,
-      "sheet02/front-03": 0.546875,
-      "sheet03/front-01": 0.37130801687763715,
-      "sheet03/front-02": 0.38396624472573837,
-      "sheet03/front-03": 0.29535864978902954,
-      "sheet04/front-01": 0.27450980392156865,
-      "sheet04/front-02": 0.4235294117647059,
-      "sheet04/front-03": 0.23137254901960785,
-      "sheet05/front-01": 0.3203125,
-      "sheet05/front-02": 0.30859375,
-      "sheet05/front-03": 0.25,
-      "sheet06/front-01": 0.47244094488188976,
-      "sheet06/front-02": 0.6220472440944882,
-      "sheet06/front-03": 0.7204724409448819,
-      "sheet06/front-04": 0.7204724409448819,
-      "sheet07/front-01": 0.3861003861003861,
-      "sheet07/front-02": 0.4749034749034749,
-      "sheet07/front-03": 0.5019305019305019,
-      "sheet08/front-01": 0.81640625,
-      "sheet08/front-02": 0.734375,
-      "sheet08/front-03": 0.8046875,
-      "sheet09/front-01": 0.3619402985074627,
-      "sheet09/front-02": 0.5522388059701493,
-      "sheet09/front-03": 0.5746268656716418,
-      "sheet10/front-01": 0.42911877394636017,
-      "sheet10/front-02": 0.4789272030651341,
-      "sheet10/front-03": 0.6245210727969349
+      "sheet01/front-01": 0.0784313725490196,
+      "sheet01/front-02": 0.26666666666666666,
+      "sheet01/front-03": 0.8666666666666667,
+      "sheet02/front-01": 0.5703125,
+      "sheet02/front-02": 0.97265625,
+      "sheet02/front-03": 0.70703125,
+      "sheet03/front-01": 0.10126582278481013,
+      "sheet03/front-02": 0.1518987341772152,
+      "sheet03/front-03": 0.1308016877637131,
+      "sheet04/front-01": 0.054901960784313725,
+      "sheet04/front-02": 0.08235294117647059,
+      "sheet04/front-03": 0.047058823529411764,
+      "sheet05/front-01": 0.45703125,
+      "sheet05/front-02": 0.47265625,
+      "sheet05/front-03": 0.44140625,
+      "sheet06/front-01": 0.2125984251968504,
+      "sheet06/front-02": 0.24803149606299213,
+      "sheet06/front-03": 0.2874015748031496,
+      "sheet06/front-04": 0.3110236220472441,
+      "sheet07/front-01": 0.14285714285714285,
+      "sheet07/front-02": 0.16216216216216217,
+      "sheet07/front-03": 0.138996138996139,
+      "sheet08/front-01": 0.49609375,
+      "sheet08/front-02": 0.4765625,
+      "sheet08/front-03": 0.4375,
+      "sheet09/front-01": 0.14925373134328357,
+      "sheet09/front-02": 0.20149253731343283,
+      "sheet09/front-03": 0.1455223880597015,
+      "sheet10/front-01": 0.1532567049808429,
+      "sheet10/front-02": 0.09961685823754789,
+      "sheet10/front-03": 0.22988505747126436
     }
   },
   "classical_reference": {
-    "source": "bleed/results/2026-11-20-improved/summary.json",
+    "source": "bleed/results/classic/summary.json",
     "classical_processed_28": {
       "input": {
         "captures": 28,
@@ -439,63 +444,9 @@
         "recall": 0.8744158899307637
       },
       "degan_bleed": {
-        "f": 0.6236075721266982,
-        "precision": 0.9240001172953494,
-        "recall": 0.503040519358923
-      }
-    }
-  },
-  "passes": {
-    "pass1": {
-      "steps": 3000,
-      "init": "official weights",
-      "development_sheets_cer": 0.7958,
-      "note": "first synthetic generator; real bleed kept as ink"
-    },
-    "pass2": {
-      "steps": 3000,
-      "init": "official weights",
-      "development_sheets_cer": 0.5773,
-      "classical_processed_28_cer": 0.5676,
-      "sheet05_cer": 0.0964,
-      "rowley_brooke_f": 0.6584,
-      "note": "recalibrated bleed darkness/texture"
-    },
-    "pass3": {
-      "steps": "3000 more from pass 2 (6000 total)",
-      "development_sheets_cer": 0.5479,
-      "note": "selected on development sheets; this is degan_bleed"
-    }
-  },
-  "training": {
-    "degan_bleed_pass1": {
-      "threshold": 0.4,
-      "minutes": 40.02253174781799,
-      "final": {
-        "step": 3000,
-        "threshold": 0.4,
-        "synthetic_f1": 0.9443914286316749,
-        "hdibco2018_f1_at_0.5": 0.6987739226885604
-      }
-    },
-    "degan_bleed_pass2": {
-      "threshold": 0.6,
-      "minutes": 20.757484678427378,
-      "final": {
-        "step": 3000,
-        "threshold": 0.6,
-        "synthetic_f1": 0.8987419992714784,
-        "hdibco2018_f1_at_0.5": 0.7774855102413343
-      }
-    },
-    "degan_bleed_pass3": {
-      "threshold": 0.6,
-      "minutes": 22.45108346939087,
-      "final": {
-        "step": 3000,
-        "threshold": 0.6,
-        "synthetic_f1": 0.9212678671151179,
-        "hdibco2018_f1_at_0.5": 0.7521777686826497
+        "f": 0.7202478617169743,
+        "precision": 0.9512775817505782,
+        "recall": 0.5886538470145969
       }
     }
   }

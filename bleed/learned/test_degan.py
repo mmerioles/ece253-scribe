@@ -9,7 +9,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import degan
 import synth
-from run_learned import despeckle, otsu, sauvola
+from run_learned import otsu, sauvola
 from train import f_measure
 
 
@@ -61,14 +61,6 @@ class DeganTest(unittest.TestCase):
             self.assertEqual(array.shape, (256, 256))
             self.assertTrue(0 <= array.min() and array.max() <= 1)
         self.assertEqual(set(np.unique(target)) - {0.0, 1.0}, set())
-
-    def test_despeckle_removes_only_small_components(self):
-        image = np.full((40, 40), 255, np.uint8)
-        image[5:7, 5:7] = 0
-        image[20:30, 10:30] = 0
-        cleaned = despeckle(image, 20)
-        self.assertEqual(cleaned[5, 5], 255)
-        self.assertEqual((cleaned == 0).sum(), 200)
 
     def test_threshold_controls_and_f_measure(self):
         gray = np.full((120, 120), 0.8, np.float32)

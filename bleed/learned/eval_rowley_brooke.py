@@ -31,7 +31,7 @@ def main():
     if not truths:
         raise SystemExit(f'No database under {RAW}; run bleed/learned/get_data.py')
     restore = Restorer(args.weights)
-    variants = [v for v in VARIANTS[1:] if v != 'degan_bleed_despeckled']  # speck size is tuned to our photos
+    variants = VARIANTS[1:]
     per_image = {v: {} for v in variants}
     out = OUTPUT / 'rowley-brooke'
     out.mkdir(parents=True, exist_ok=True)
