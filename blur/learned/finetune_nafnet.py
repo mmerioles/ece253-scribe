@@ -96,7 +96,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--loss", choices=["psnr", "l1"], default="psnr")
-    ap.add_argument("--amp", action="store_true", help="use torch.autocast mixed precision")
+    ap.add_argument("--amp", action="store_true", help="use torch.autocast fp16 mixed precision -- NOT recommended: NAFNet overflows in fp16 (loss=nan, steps skipped)")
     ap.add_argument("--device", default="", help="cuda / cpu (default: auto)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--val_every", type=int, default=1, help="validate every N epochs")
@@ -112,6 +112,18 @@ def parse_args(argv=None) -> argparse.Namespace:
 # ---------------------------------------------------------------------------
 # NAFNet import
 # ---------------------------------------------------------------------------
+def _stub_optional_basicsr_deps() -> None:
+    """basicsr.utils imports lmdb (and friends) at package import time even
+    though NAFNet's architecture never uses them; stub what is missing so a
+    bare clone of the NAFNet repo works without its full requirements.txt."""
+    import types
+    for name in ("lmdb", "addict", "yapf"):
+        try:
+            __import__(name)
+        except ImportError:
+            sys.modules[name] = types.ModuleType(name)
+
+
 def load_nafnet_class(repo: str):
     """Return the ``NAFNet`` class from a NAFNet clone at ``repo``.
 
@@ -121,6 +133,7 @@ def load_nafnet_class(repo: str):
     ``basicsr.models.archs`` whose ``__path__`` points into the clone, so that
     only ``NAFNet_arch.py``, ``arch_util.py`` and ``local_arch.py`` run.
     """
+    _stub_optional_basicsr_deps()
     repo_path = Path(repo).expanduser().resolve()
     if not (repo_path / "basicsr" / "models" / "archs" / "NAFNet_arch.py").exists():
         raise FileNotFoundError(
@@ -384,7 +397,7 @@ def train(T, args) -> int:
         model.train()
         for epoch in range(start_epoch, args.epochs):
             t0 = time.time()
-            running, nb = 0.0, 0
+            running, nb, skipped = 0.0, 0, 0
             for blur, sharp in train_dl:
                 blur, sharp = blur.to(device, non_blocking=True), sharp.to(device, non_blocking=True)
                 opt.zero_grad(set_to_none=True)
@@ -397,6 +410,9 @@ def train(T, args) -> int:
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 0.01)  # as in NAFNet options
                 scaler.step(opt)
                 scaler.update()
+                if not math.isfinite(float(loss)):
+                    skipped += 1
+                    continue
                 sched.step()
                 running += float(loss)
                 nb += 1
@@ -412,7 +428,8 @@ def train(T, args) -> int:
             dt = time.time() - t0
             log.writerow([epoch, f"{train_loss:.5f}", f"{val_psnr:.3f}", f"{lr_now:.3e}", f"{dt:.1f}"])
             logf.flush()
-            print(f"epoch {epoch+1}/{args.epochs} loss {train_loss:.4f} val_psnr {val_psnr:.2f} lr {lr_now:.2e} ({dt:.0f}s)")
+            skip_note = f" NON-FINITE LOSS on {skipped} batches (disable --amp)" if skipped else ""
+            print(f"epoch {epoch+1}/{args.epochs} loss {train_loss:.4f} val_psnr {val_psnr:.2f} lr {lr_now:.2e} ({dt:.0f}s){skip_note}")
     print(f"done. best val PSNR {best:.2f} dB; checkpoints in {out}")
     return 0
 
