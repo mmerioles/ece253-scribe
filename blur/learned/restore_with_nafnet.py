@@ -10,8 +10,8 @@ Inference is tiled (``--tile`` px with ``--overlap`` px blending, each tile
 padded to a multiple of 32) so a 2800-px page fits in a few GB of GPU memory.
 The output is upscaled to ``--out_long`` px like the ``__l0v2`` files.
 
-GPU steps were NOT run inside the authoring container (no torch / no network);
-see README.md and colab_nafnet.ipynb. ``--selftest`` runs the tiling and
+Run on a Colab T4 on Dec 3-6 (see README.md); ``restore_gray`` is the in-memory
+entry point used by blur/removers.py. ``--selftest`` runs the tiling and
 padding code on a random array with an identity "model" and needs numpy only.
 
     python blur/learned/restore_with_nafnet.py --nafnet_repo NAFNet \
@@ -28,6 +28,7 @@ import sys
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
@@ -131,13 +132,22 @@ def identity_fn(tile_np: np.ndarray) -> np.ndarray:
 
 
 # ----------------------------------------------------------------------------- main
+def restore_gray(g_full: np.ndarray, fn, work: int = 1400, tile: int = 512, overlap: int = 64):
+    """In-memory core: grayscale float page in [0, 1] (any size) -> (restored
+    page in [0, 1] at the ``work`` resolution, paper level, ink contrast)."""
+    H, W = g_full.shape
+    s = min(1.0, work / max(W, H))
+    g = cv2.resize(g_full.astype(np.float32), (round(W * s), round(H * s)), interpolation=cv2.INTER_AREA) if s < 1 else g_full.astype(np.float32)
+    g_n, paper, contrast = normalise(g)
+    rgb = np.repeat(g_n[..., None], 3, axis=2).astype(np.float32)
+    y = tiled_apply(fn, rgb, tile=tile, overlap=overlap)
+    return np.clip(y.mean(axis=2), 0, 1), paper, contrast
+
+
 def restore_one(path: Path, fn, args) -> dict:
     t0 = time.time()
     g, (W, H) = load_gray(path, args.work)
-    g_n, paper, contrast = normalise(g)
-    rgb = np.repeat(g_n[..., None], 3, axis=2).astype(np.float32)
-    y = tiled_apply(fn, rgb, tile=args.tile, overlap=args.overlap)
-    out = np.clip(y.mean(axis=2), 0, 1)
+    out, paper, contrast = restore_gray(g, fn, work=args.work, tile=args.tile, overlap=args.overlap)
     s = args.out_long / max(out.shape)
     out_img = Image.fromarray((out * 255).round().astype(np.uint8)).resize(
         (round(out.shape[1] * s), round(out.shape[0] * s)), Image.LANCZOS)

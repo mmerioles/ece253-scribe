@@ -7,3 +7,7 @@ __pycache__/
 # learned bleed branch: downloaded datasets and model weights
 bleed/learned/data/
 bleed/learned/weights/
+
+# learned blur branch: NAFNet clone and fine-tuned weights (download, see blur/learned/README.md)
+blur/learned/NAFNet/
+blur/learned/weights/

@@ -18,7 +18,8 @@ two rows of `blur/outputs/summary.json`.
 | `justin_pNN_<condition>__cn.jpg` | contrast-stretch only (v2 pre-processing, no deconvolution) — isolates how much of v2's gain is just normalisation; also what v2 falls back to when its guard rejects a photo |
 | `justin_pNN_<condition>__l0v2.jpg` | classical module **v2** (pencil fix, see below); supersedes `__l0` |
 | `justin_pNN_<condition>__cnf.jpg`, `__l0v2f.jpg` | same two, but the paper brightness is flattened first (`--flatten`: divide by a background estimate = grey closing over 12 % of the long side + Gaussian, on the page-masked image; smaller windows bite into defocus-widened strokes and lower the measured ink contrast) so shadows / vignetting do not survive the contrast stretch — visibly fixes the dark band on p10 defocus; A/B against `__cn` / `__l0v2` in the same OCR run |
-| `justin_pNN_<condition>__nafnet.jpg` | learned method (NAFNet fine-tuned on synthetic handwriting blur); produced by `blur/learned/colab_nafnet.ipynb` — not yet run |
+| `justin_pNN_<condition>__nafnet.jpg` | learned method: NAFNet-width32 fine-tuned on synthetic handwriting blur (`blur/learned/colab_nafnet.ipynb`, Dec 3–6 run) |
+| `justin_pNN_<condition>__nafnet0.jpg` | the same network with the official GoPro weights, no fine-tune (zero-shot control) |
 
 Pages: p01–p04 pen/squared, p05–p07 pen/blank, p08 pencil/squared, p09–p10
 pencil/blank. All pages carry the same 10 sentences; the `.txt` is
@@ -50,32 +51,56 @@ uv run main.py blur                         # OCR + CER/WER -> blur/outputs/
 uv run blur/summarize_by_condition.py       # CER/WER per condition x method (Markdown table)
 ```
 
-## Results (Dec 3 run: 147 inputs, TrOCR-base-handwritten, normalized corpus CER)
+## Results (Dec 6 run: 187 inputs, TrOCR-base-handwritten, normalized corpus CER %)
 
 Grouped by **measured** severity and instrument (`blur/outputs/by_severity_instrument.csv`,
-figure `blur/outputs/fig_cer_by_severity.png`). Numbers in %, lower is better.
+figure `blur/outputs/fig_cer_by_severity.png`). Lower is better; best per row in bold.
 
-| severity / instrument | lines | photo | contrast only | flat+contrast | L0 v1 | **L0 v2** | L0 v2 flat |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| light / pen | 41 | 8.9 | 12.3 | 13.0 | 10.5 | 8.6 | **7.6** |
-| moderate / pen | 64 | 23.3 | 22.8 | 21.8 | 18.7 | 19.1 | **17.6** |
-| heavy / pen | 54 | 61.2 | 55.1 | 54.0 | 51.0 | **47.1** | **47.1** |
-| light / pencil | 30 | 19.2 | 16.2 | 15.7 | **12.4** | 14.6 | 13.5 |
-| moderate / pencil (p10 severe, double image) | 10 | 49.4 | 56.9 | **48.2** | 76.1 | 56.9 (guard → cn) | 67.1 |
-| heavy / pencil (p10 defocus) | 10 | 52.9 | **38.8** | 40.0 | 110.2 | **38.8** (guard → cn) | 40.0 (guard → cnf) |
+| severity / instrument | lines | photo | contrast only | L0 v1 | L0 v2 | L0 v2 flat | NAFNet 0-shot | NAFNet fine-tuned |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| light / pen | 41 | 8.9 | 12.3 | 10.5 | 8.6 | 7.6 | **5.2** | 5.7 |
+| moderate / pen | 64 | 23.3 | 22.8 | 18.7 | 19.1 | 17.6 | 16.1 | **13.0** |
+| heavy / pen | 54 | 61.2 | 55.1 | 51.0 | 47.1 | 47.1 | 36.7 | **28.8** |
+| light / pencil | 30 | 19.2 | 16.2 | **12.4** | 14.6 | 13.5 | 105.5 | 16.5 |
+| moderate / pencil (p10 severe, double image) | 10 | **49.4** | 56.9 | 76.1 | 56.9 (guard → cn) | 67.1 | 86.3 | 61.6 |
+| heavy / pencil (p10 defocus) | 10 | 52.9 | **38.8** | 110.2 | **38.8** (guard → cn) | 40.0 | 66.3 | 42.7 |
 
-By shutter-setting condition (`by_condition.csv`): motion mild 17.1 → v1 13.0 / v2 13.9 / v2-flat 13.5;
-motion severe 60.2 → v1 56.8 / **v2 49.2** / v2-flat 50.3; defocus 23.0 → v1 28.6 / **v2 18.8** / v2-flat 17.5.
-Pooled by measured severity: light 13.3 → 11.2 (v2) / 10.1 (v2-flat); moderate 27.0 → 24.5 / 24.6;
-heavy 59.8 → **45.7** / 45.9 (v1: 60.9).
+By shutter condition (`by_condition.csv`): motion mild 17.1 → v1 13.0 / v2 13.9 / **NAFNet 11.7**;
+motion severe 60.2 → v1 56.8 / v2 49.2 / **NAFNet 32.2**; defocus 23.0 → v1 28.6 / v2 18.8 / v2-flat 17.5 / NAFNet 17.7.
+Pooled by measured severity: light 13.3 → v2 11.2 / NAFNet 10.3; moderate 27.0 → 24.5 / **20.0**;
+heavy 59.8 → 45.7 / **31.1** (v1: 60.9). Clean pages: 3.8. Resized control stays within ±1 pt of the photo.
 
-Reading: v2 removes the v1 pencil failures (76 → 57, 110 → 39: the guards fall back to the
-contrast-stretched image, which by itself is the best pencil treatment on heavy blur) and improves
-every pen group over v1 except moderate (18.7 vs 19.1, within noise). Illumination flattening helps
-pen (light 8.6 → 7.6, moderate 19.1 → 17.6) but let a wrong kernel through on the double-image
-pencil photo (57 → 67); the double-image case (two-impulse kernel) is the open problem. Pencil groups
-are 1 page / 10 lines each — treat them as anecdotes until p08 and p09-severe are shot.
-Resized control stays within ±1 pt of the photo throughout.
+Reading:
+* **Classical v2** fixes the v1 pencil failures (76 → 57, 110 → 39: its guards fall back to the
+  contrast-stretched page, which by itself is the best pencil treatment on heavy blur) and beats v1 on
+  every pen group but one (moderate 19.1 vs 18.7, noise). Illumination flattening adds 1–1.5 pt on pen
+  but let a wrong kernel through on the double-image pencil photo (57 → 67).
+* **NAFNet fine-tuned on synthetic handwriting blur** (blur/learned/, 12 epochs, IAM lines only, val
+  PSNR 32.4 dB) is the best method on every pen group — heavy pen 61 → 29, less than half the error —
+  and it is 20× faster (1.5 s/page on a T4 vs 30–40 s CPU for v2). The GoPro zero-shot weights already
+  help pen (heavy 36.7) but **destroy faint pencil (light 19 → 105 %)**; the handwriting fine-tune
+  brings that back to 16.5, which is what the fine-tune buys.
+* **Pencil stays classical territory**: light pencil v1 12.4, heavy pencil contrast-only 38.8. The
+  double-image photo (two-impulse kernel) is worse than the original under every method — open problem.
+  Pencil moderate/heavy are one page / 10 lines each; read them as anecdotes.
+* Practical rule the data supports: route by ink — NAFNet for pen, classical v2 (with its guards) for
+  faint pencil. NAFNet inputs were normalised with whole-frame percentiles (no page mask), slightly
+  weaker than v2's box-based stretch; see `blur/learned/README.md`.
+
+## Pipeline interface (`blur/removers.py`)
+
+Both branches implement the shared `ArtifactRemover` base class (`artifact_remover.py`):
+
+```python
+from blur.removers import ClassicBlurRemover, LearnedBlurRemover
+clean = ClassicBlurRemover().filter(photo)   # photo: uint8 RGB (4000, 3000, 3); back is ignored
+clean = LearnedBlurRemover().filter(photo)   # needs blur/learned/NAFNet + blur/learned/weights/nafnet_hw_best.pth
+```
+
+Output is the contrast-normalised grayscale page replicated to RGB (paper white, ink black) at the
+input size — the image the OCR numbers above were measured on. `remover.last_info` holds the
+per-photo log (ink contrast, λ, which guard fired). `python blur/removers.py photo.jpg [--learned]`
+is a one-file smoke test.
 
 ## Classical restoration (`blur/restore_blur_photos.py`)
 
@@ -142,6 +167,6 @@ pen vs pencil instead of by shutter setting.
 
 ## Learned branch (`blur/learned/`)
 
-NAFNet (GoPro init) fine-tuned on synthetic blurred/sharp handwriting lines, run
-on Colab; see `blur/learned/README.md`. Scripts are in place and CPU-tested; the
-GPU run has not been done yet, so there are no `__nafnet` inputs or numbers.
+NAFNet (GoPro init) fine-tuned on synthetic blurred/sharp handwriting lines on Colab;
+see `blur/learned/README.md` for the run (12 epochs, val PSNR 32.4 dB) and how to get the
+weights for `LearnedBlurRemover`.

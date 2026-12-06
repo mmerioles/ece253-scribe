@@ -163,9 +163,17 @@ def blank_patches(inner: np.ndarray, size: int, n: int = 3):
     return out
 
 
-def restore_one(path: Path, args, rng) -> dict:
+def restore_gray(g_full: np.ndarray, args, boxes_frac=None) -> dict:
+    """Restore one grayscale page given as a float32 array in [0, 1] (any size).
+
+    ``boxes_frac``: optional list of fractional line boxes [l, t, r, b] (as in
+    the .boxes.json files) used for the ink-contrast estimate; without them the
+    estimate falls back to the chosen text patch. Returns a dict with
+    ``x_hat`` (restored page in [0, 1] at ``args.out_long``), ``g_out``
+    (resized input), ``g_out_n`` (contrast-stretched input, the v2 fallback),
+    ``k_out`` (kernel at output resolution) and the log fields.
+    """
     t0 = time.time()
-    g_full = load_gray(path)
     g_out = resize_long(g_full, args.out_long)
     g_work = resize_long(g_full, args.work)
     if args.flatten:
@@ -183,13 +191,12 @@ def restore_one(path: Path, args, rng) -> dict:
     # contrast on pencil), and a single 256-px patch on faint pencil can be
     # nearly blank (p09 mild: 0.05 -> over-binarised output). Falls back to the
     # chosen text patch when the photo has no boxes.
-    boxes_file = path.with_suffix(".boxes.json")
     px = None
-    if boxes_file.exists():
+    if boxes_frac:
         try:
             hh, ww = g_work.shape
             px = np.concatenate([g_work[int(t * hh):int(b * hh), int(l * ww):int(r * ww)].ravel()
-                                 for l, t, r, b in json.loads(boxes_file.read_text())])
+                                 for l, t, r, b in boxes_frac])
         except Exception:
             px = None
     if px is None or px.size < 1000:
@@ -204,6 +211,7 @@ def restore_one(path: Path, args, rng) -> dict:
         factor = max(g_out.shape) / max(g_work.shape)
         k_out = upsample_kernel(k_work, factor) if factor > 1.01 else k_work
         x_hat = nonblind.hyper_laplacian_deconv(g_out, k_out, lam=lam)
+        g_out_n = g_out
     else:
         # v2: (a) contrast-normalise the page so faint pencil becomes two-tone for
         # the L0 intensity prior; (b) regularisation weight grows with 1/contrast^2
@@ -249,12 +257,6 @@ def restore_one(path: Path, args, rng) -> dict:
         # keep the OCR input contrast-normalised (faint pencil -> dark ink); the
         # matching control is the stretch-only image written as __cn
         x_hat = x_n
-        if args.write_cn:
-            out_cn = path.with_name(f"{path.stem}__{args.cn_tag}.jpg")
-            cv2.imwrite(str(out_cn), (g_out_n * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
-            for suf in (".txt", ".boxes.json"):
-                if path.with_suffix(suf).exists():
-                    shutil.copy(path.with_suffix(suf), out_cn.with_suffix(suf))
         # guard, evaluated at work resolution on the page interior
         sw = max(g_work.shape) / max(g_out.shape)
         x_work = cv2.resize(x_hat.astype(np.float32), (g_work.shape[1], g_work.shape[0]), interpolation=cv2.INTER_AREA)
@@ -289,12 +291,41 @@ def restore_one(path: Path, args, rng) -> dict:
                      f"in {b0_ / max(t0_, 1e-9):.2f})")
     x_hat = np.clip(x_hat, 0, 1)
     lapv_out = detect.variance_of_laplacian_normalized(x_hat)
+    nz = k_out > 0.02 * k_out.max()
+    ys, xs = np.nonzero(nz)
+    support = int(max(ys.max() - ys.min(), xs.max() - xs.min()) + 1) if ys.size else 0
+    info = dict(variant=args.variant, out_size=f"{g_out.shape[1]}x{g_out.shape[0]}", patch=boxes[0],
+                contrast=round(contrast, 3), lam=round(lam, 4), guard=guard,
+                lapv_in=round(lapv_in, 1), lapv_l0=round(lapv_out, 1), lapv_gain=round(lapv_out / max(lapv_in, 1e-6), 2),
+                kernel_support_px=support, seconds=round(time.time() - t0, 1))
+    return dict(x_hat=x_hat, g_out=g_out, g_out_n=g_out_n, k_out=k_out, **info)
+
+
+def restore_one(path: Path, args, rng=None) -> dict:
+    """File wrapper around restore_gray: reads <stem>.jpg (+ .boxes.json), writes
+    <stem>__<tag>.jpg (and __cn / __ctrl controls), copies .txt/.boxes.json."""
+    g_full = load_gray(path)
+    boxes_frac = None
+    boxes_file = path.with_suffix(".boxes.json")
+    if boxes_file.exists():
+        try:
+            boxes_frac = json.loads(boxes_file.read_text())
+        except Exception:
+            boxes_frac = None
+    res = restore_gray(g_full, args, boxes_frac)
+    x_hat, g_out, g_out_n, k_out = res["x_hat"], res["g_out"], res["g_out_n"], res["k_out"]
 
     stem = path.stem
     tag = "__l0" if args.variant == "v1" else f"__{args.tag}"
     out_l0 = path.with_name(f"{stem}{tag}.jpg")
     out_ctrl = path.with_name(f"{stem}__ctrl.jpg")
     cv2.imwrite(str(out_l0), (x_hat * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    if args.write_cn and args.variant != "v1":
+        out_cn = path.with_name(f"{stem}__{args.cn_tag}.jpg")
+        cv2.imwrite(str(out_cn), (g_out_n * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        for suf in (".txt", ".boxes.json"):
+            if path.with_suffix(suf).exists():
+                shutil.copy(path.with_suffix(suf), out_cn.with_suffix(suf))
     if args.write_ctrl:
         cv2.imwrite(str(out_ctrl), (g_out * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
     for suf in (".txt", ".boxes.json"):
@@ -308,18 +339,22 @@ def restore_one(path: Path, args, rng) -> dict:
     kdir = args.kernel_dir
     kdir.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(kdir / f"{stem}{tag}_kernel.png"), kimg)
-    nz = k_out > 0.02 * k_out.max()
-    ys, xs = np.nonzero(nz)
-    support = int(max(ys.max() - ys.min(), xs.max() - xs.min()) + 1) if ys.size else 0
-    row = dict(photo=path.name, variant=args.variant, out_size=f"{g_out.shape[1]}x{g_out.shape[0]}", patch=boxes[0],
-               contrast=round(contrast, 3), lam=round(lam, 4), guard=guard,
-               lapv_in=round(lapv_in, 1), lapv_l0=round(lapv_out, 1), lapv_gain=round(lapv_out / max(lapv_in, 1e-6), 2),
-               kernel_support_px=support, seconds=round(time.time() - t0, 1))
+    row = dict(photo=path.name, **{k: v for k, v in res.items() if k not in ("x_hat", "g_out", "g_out_n", "k_out")})
     print(" ".join(f"{k}={v}" for k, v in row.items()), flush=True)
     return row
 
 
-def main(argv=None):
+def default_args(**overrides) -> argparse.Namespace:
+    """The CLI defaults as a Namespace, for callers that use restore_gray directly."""
+    args = _build_parser().parse_args(["dummy.jpg"])
+    for k, v in overrides.items():
+        if not hasattr(args, k):
+            raise TypeError(f"unknown option {k!r}")
+        setattr(args, k, v)
+    return args
+
+
+def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("photos", nargs="+", type=Path)
     ap.add_argument("--work", type=int, default=1400, help="long side for kernel estimation")
@@ -352,7 +387,11 @@ def main(argv=None):
                          "(off by default: on faint pencil the useful effect is denoising, which LOWERS the variance)")
     ap.add_argument("--write_ctrl", action="store_true", help="also write the resize-only control")
     ap.add_argument("--csv", type=Path, default=Path("outputs/restore_log.csv"))
-    args = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None):
+    args = _build_parser().parse_args(argv)
     rng = np.random.default_rng(0)
     rows = []
     for p in args.photos:

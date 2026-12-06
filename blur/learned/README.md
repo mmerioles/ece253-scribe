@@ -10,15 +10,35 @@ weights and fine-tuned on synthetically blurred handwriting lines, then applied 
 
 | file | role | tested? |
 |---|---|---|
-| `colab_nafnet.ipynb` | one-click end-to-end run on a free Colab T4 (clone → weights → data → fine-tune → restore → zip) | cells written, **not executed** (no GPU/network in the authoring environment) |
+| `colab_nafnet.ipynb` | one-click end-to-end run on a free Colab T4 (clone → weights → data → fine-tune → restore → zip) | **run Dec 3–6 on a T4** (see below) |
 | `build_synthetic_blur_dataset.py` | sharp lines → (blur, sharp) pairs: random linear motion kernels (length 4–30 px, any angle), defocus discs (r 1–5 px), Gaussian noise, JPEG; writes `manifest.csv` with a train/val split | yes (`--selftest`, CPU) |
 | `export_lines_from_photos.py` | cuts 96-px-high line crops out of **our clean photos** (contrast-normalised like the restoration input) so the training set contains our paper/pen/pencil statistics; `--holdout` keeps evaluation pages out | yes (CPU, 40 lines from p06–p10) |
-| `finetune_nafnet.py` | NAFNet-width32/64 fine-tune: paired random crops, flips/rot90, NAFNet's PSNR loss, AdamW(0.9, 0.9), cosine LR, AMP, `best.pth` on val PSNR; `--dry_run` builds the model and runs one step | `--help` only; **torch path untested** |
-| `restore_with_nafnet.py` | tiled inference on the 20 photos (1400-px working size, per-page contrast normalisation identical to v2, 512-px tiles / 64-px blend, padded to ×32), writes `<stem>__nafnet.jpg` + copies of `.txt` / `.boxes.json` | tiling/padding/normalisation `--selftest` (CPU, identity model); **network path untested** |
+| `finetune_nafnet.py` | NAFNet-width32/64 fine-tune: paired random crops, flips/rot90, NAFNet's PSNR loss, AdamW(0.9, 0.9), cosine LR, `best.pth` on val PSNR; `--dry_run` builds the model and runs one step | yes (T4, 12 epochs); use fp32, not `--amp` |
+| `restore_with_nafnet.py` | tiled inference (1400-px working size, per-page contrast normalisation, 512-px tiles / 64-px blend, padded to ×32), writes `<stem>__nafnet.jpg` + copies of `.txt` / `.boxes.json`; `restore_gray()` is the in-memory entry used by `blur/removers.py` | yes (T4, 20 photos, 1.5 s each) |
 
-Nothing in `blur/inputs/` or `blur/outputs/` is produced by this folder yet. Any
-`__nafnet` number that appears in a table must come from an actual Colab run followed by
-`bash blur/run_blur_eval.command` on the Mac.
+## Run of Dec 3–6 (Colab T4)
+
+* Data: 4 000 IAM lines (HF `Teklia/IAM-line`, resized to 96 px) → 8 000 synthetic pairs
+  (`--kernel mixed --per_image 2 --motion_min 4 --motion_max 30 --defocus_min 1 --defocus_max 5
+  --noise_min 0 --noise_max 0.03 --jpeg_prob 0.7`, 10 % validation). **No line from our own photos**
+  (all evaluation pages held out).
+* Training: NAFNet-width32 from the GoPro checkpoint, 12 epochs, AdamW lr 1e-4 cosine, patch 96,
+  batch 16, **fp32** (`--amp` fp16 overflows in NAFNet → `loss nan`, steps skipped). ~165 s/epoch on a
+  T4; val PSNR 31.5 → **32.39 dB** (`train_log.csv`).
+* Inference: `restore_with_nafnet.py`, 1400-px working size, 512-px tiles, ~1.5 s/photo. Outputs
+  `__nafnet` (fine-tuned) and `__nafnet0` (GoPro zero-shot) for the 20 blurred photos.
+* OCR result (see `blur/README.md` for the full table): heavy pen 61.2 → **28.8 %** CER
+  (classical v2: 47.1), moderate pen 23.3 → 13.0, light pen 8.9 → 5.7; light pencil 19.2 → 16.5 where
+  the zero-shot weights give 105 %. Pencil heavy/double-image: not better than the classical fallback.
+* Weights: `nafnet_hw_best.pth` (206 MB) is **not in git**. Download it from the Colab run (cell 8 copies
+  it to `/content/nafnet_hw_best.pth`) into `blur/learned/weights/`, and clone NAFNet into
+  `blur/learned/NAFNet/` (`git clone --depth 1 https://github.com/megvii-research/NAFNet.git`);
+  both paths are git-ignored. Then `LearnedBlurRemover()` in `blur/removers.py` works out of the box.
+* Caveat: the NAFNet input normalisation uses whole-frame percentiles (`normalise()` in
+  `restore_with_nafnet.py`), without the page mask the classical v2 uses, so dark desk pixels make
+  the stretch slightly weaker on some pen photos (logged `contrast` up to 0.85 vs 0.58). The OCR crops
+  only the line boxes, so this does not affect the comparison much, but the two branches are not
+  byte-identical in pre-processing.
 
 ## Design choices (why it is set up this way)
 

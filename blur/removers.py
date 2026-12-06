@@ -1,0 +1,128 @@
+"""Blur removers built on the shared ArtifactRemover base class.
+
+    from blur.removers import ClassicBlurRemover, LearnedBlurRemover
+    clean = ClassicBlurRemover().filter(photo)          # photo: uint8 RGB (4000, 3000, 3)
+    clean = LearnedBlurRemover().filter(photo)          # needs the NAFNet clone + fine-tuned weights
+
+Both return a uint8 RGB array of the same shape. Blur removal works on the
+luminance only, so the output is a grayscale page replicated to 3 channels with
+paper mapped to white and ink to black (the same contrast-normalised image that
+the OCR evaluation scored as ``__l0v2`` / ``__nafnet``). Neither needs ``back``.
+
+ClassicBlurRemover  — L0 blind kernel estimation (Pan et al. 2014) + hyper-
+    Laplacian deconvolution, v2 pencil fix and guards. ~30-40 s per page on a
+    laptop CPU. When a guard rejects the kernel the contrast-stretched page is
+    returned (``last_info['guard']`` says which guard fired).
+LearnedBlurRemover  — NAFNet-width32 fine-tuned on synthetic handwriting blur
+    (blur/learned/). ~1.5 s per page on a GPU, ~1 min on CPU. Needs
+    blur/learned/NAFNet (git clone https://github.com/megvii-research/NAFNet) and
+    blur/learned/weights/nafnet_hw_best.pth (from the Colab run; not in git).
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+BLUR = Path(__file__).resolve().parent
+sys.path[:0] = [str(BLUR.parent), str(BLUR), str(BLUR / "learned")]
+
+from artifact_remover import HEIGHT, WIDTH, ArtifactRemover  # noqa: E402
+
+
+def _to_gray_float(image: np.ndarray) -> np.ndarray:
+    if image.ndim == 3:
+        gray = cv2.cvtColor(np.ascontiguousarray(image), cv2.COLOR_RGB2GRAY)
+    else:
+        gray = image
+    return gray.astype(np.float32) / 255.0
+
+
+def _to_rgb_uint8(page: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    """Float page in [0, 1] -> uint8 RGB at the requested (H, W)."""
+    h, w = shape
+    if page.shape != (h, w):
+        interp = cv2.INTER_CUBIC if page.shape[0] < h else cv2.INTER_AREA
+        page = cv2.resize(page.astype(np.float32), (w, h), interpolation=interp)
+    gray = (np.clip(page, 0, 1) * 255).round().astype(np.uint8)
+    return cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB)
+
+
+class ClassicBlurRemover(ArtifactRemover):
+    """L0 blind deblurring v2 (classical branch). Front photo only."""
+
+    def __init__(self, flatten: bool = False, out_long: int = 2800, **overrides) -> None:
+        """``flatten``: divide by a paper-brightness estimate first (helps pen pages
+        with shadows, hurt the double-image pencil photo in our tests; off = the
+        ``__l0v2`` setting). ``out_long``: resolution the deconvolution runs at;
+        the result is resized back to the input size. Other keyword arguments
+        override restore_blur_photos.py options (lam, ksize, min_kernel_ncc, ...)."""
+        import restore_blur_photos as rbp
+        self.rbp = rbp
+        self.args = rbp.default_args(flatten=flatten, out_long=out_long, **overrides)
+        self.last_info: dict = {}
+
+    def filter(self, image: np.ndarray, back: np.ndarray | None = None, boxes=None) -> np.ndarray:
+        """``boxes`` (optional): fractional line boxes [l, t, r, b] of this photo; they
+        sharpen the ink-contrast estimate but are not required."""
+        assert image.ndim == 3 and image.shape[2] == 3 and image.dtype == np.uint8, "uint8 RGB (H, W, 3) expected"
+        g = _to_gray_float(image)
+        res = self.rbp.restore_gray(g, self.args, boxes)
+        self.last_info = {k: v for k, v in res.items() if k not in ("x_hat", "g_out", "g_out_n", "k_out")}
+        return _to_rgb_uint8(res["x_hat"], image.shape[:2])
+
+
+class LearnedBlurRemover(ArtifactRemover):
+    """NAFNet-width32 fine-tuned on synthetic handwriting blur (learned branch)."""
+
+    DEFAULT_REPO = BLUR / "learned" / "NAFNet"
+    DEFAULT_CKPT = BLUR / "learned" / "weights" / "nafnet_hw_best.pth"
+
+    def __init__(self, ckpt: str | Path | None = None, nafnet_repo: str | Path | None = None,
+                 arch: str = "width32", device: str | None = None, work: int = 1400) -> None:
+        import restore_with_nafnet as rwn
+        ckpt = Path(ckpt or self.DEFAULT_CKPT)
+        repo = Path(nafnet_repo or self.DEFAULT_REPO)
+        if not ckpt.exists():
+            raise FileNotFoundError(
+                f"NAFNet weights not found at {ckpt}. Download nafnet_hw_best.pth from the Colab run "
+                f"(blur/learned/colab_nafnet.ipynb, cell 8) into blur/learned/weights/, or pass ckpt=...")
+        if not (repo / "basicsr" / "models" / "archs" / "NAFNet_arch.py").exists():
+            raise FileNotFoundError(
+                f"NAFNet repo not found at {repo}. Run: git clone --depth 1 "
+                f"https://github.com/megvii-research/NAFNet.git {repo}  (or pass nafnet_repo=...)")
+        if device is None:
+            import torch
+            device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+        self.rwn = rwn
+        self.work = work
+        self.fn = rwn.load_model(repo, arch, ckpt, device)
+        self.device = device
+        self.last_info: dict = {}
+
+    def filter(self, image: np.ndarray, back: np.ndarray | None = None) -> np.ndarray:
+        assert image.ndim == 3 and image.shape[2] == 3 and image.dtype == np.uint8, "uint8 RGB (H, W, 3) expected"
+        g = _to_gray_float(image)
+        out, paper, contrast = self.rwn.restore_gray(g, self.fn, work=self.work)
+        self.last_info = dict(paper=round(paper, 3), contrast=round(contrast, 3), device=self.device)
+        return _to_rgb_uint8(out, image.shape[:2])
+
+
+if __name__ == "__main__":  # quick manual check: python blur/removers.py photo.jpg
+    import argparse
+    from PIL import Image, ImageOps
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("photo", type=Path)
+    ap.add_argument("--learned", action="store_true")
+    ap.add_argument("--out", type=Path, default=None)
+    a = ap.parse_args()
+    img = np.array(ImageOps.exif_transpose(Image.open(a.photo)).convert("RGB"))
+    remover = LearnedBlurRemover() if a.learned else ClassicBlurRemover()
+    result = remover.filter(img)
+    print(remover.last_info)
+    out = a.out or a.photo.with_name(a.photo.stem + ("__learned" if a.learned else "__classic") + ".png")
+    Image.fromarray(result).save(out)
+    print("wrote", out, result.shape, result.dtype)
