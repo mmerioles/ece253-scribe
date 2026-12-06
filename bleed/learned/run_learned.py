@@ -7,7 +7,7 @@ Variants (none reads back.jpg, truth.txt or the line boxes during restoration):
   input           the photo as taken (same crops as `main.py bleed`)
   otsu, sauvola   threshold-only controls: what binarising alone buys
   degan_official  DE-GAN with the authors' binarisation weights and 0.95 threshold
-  degan_bleed     DE-GAN fine-tuned on synthetic bleed (train.py); threshold from synthetic validation
+  degan_bleed     DE-GAN fine-tuned on synthetic bleed (train.py); threshold and long side stored with the weights
 
 Images go to bleed/outputs/learned/<variant>/sheetNN/front-NN.png. Controls and the
 official weights run at a 2000 px long side; the fine-tuned model runs at the long

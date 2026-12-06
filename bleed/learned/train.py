@@ -1,14 +1,16 @@
 """Fine-tune DE-GAN on synthetic bleed pairs with the authors' conditional-GAN objective.
 
-    uv run bleed/learned/train.py                 # ~3000 steps from the official weights
+    uv run bleed/learned/train.py --name my_run   # ~3000 steps from the official weights
     uv run bleed/learned/train.py --steps 20 --name smoke
 
 Generator loss = MSE(D(G(x), x), 1) + 100 * BCE(G(x), y); discriminator loss =
 MSE(D(y, x), 1) + MSE(D(G(x), x), 0); Adam(1e-4) for both, as in the authors'
 train.py. Our additions: the BCE is weighted per pixel inside synthetic bleed
 (synth.loss_weight), the generator rate decays by cosine to 10 %, and an
-exponential moving average of the generator is what gets validated and saved. Nothing here reads bleed/inputs: the checkpoint is the last step and the
-binarisation threshold is chosen on held-out synthetic patches.
+exponential moving average of the generator is what gets validated and saved. Nothing here reads bleed/inputs: the checkpoint is the last step.
+The saved binarisation threshold (0.35) and inference long side (3000 px) are the
+values chosen on development sheets 4 and 8; the best threshold on held-out
+synthetic patches is only logged.
 """
 import argparse
 import copy
@@ -76,7 +78,9 @@ def validate(generator, val, dibco):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--name', default='degan_bleed')
+    parser.add_argument('--name', default='degan_bleed_retrained', help='saved as weights/<name>.pt')
+    parser.add_argument('--threshold', type=float, default=0.35, help='binarisation threshold stored with the weights')
+    parser.add_argument('--long-side', type=int, default=3000, help='inference resolution stored with the weights')
     parser.add_argument('--init', type=Path, default=WEIGHTS / 'degan_official_binarization.pt',
                         help="generator start; 'none' trains from scratch")
     parser.add_argument('--steps', type=int, default=3000)
@@ -145,12 +149,12 @@ def main():
             break
 
     final = log['history'][-1]
-    log.update(threshold=final['threshold'], minutes=(time.time() - start) / 60)
+    log.update(threshold=args.threshold, long_side=args.long_side, synthetic_threshold=final['threshold'], minutes=(time.time() - start) / 60)
     WEIGHTS.mkdir(parents=True, exist_ok=True)
-    torch.save({'generator': ema.state_dict(), 'threshold': final['threshold']}, WEIGHTS / f'{args.name}.pt')
+    torch.save({'generator': ema.state_dict(), 'threshold': args.threshold, 'long_side': args.long_side}, WEIGHTS / f'{args.name}.pt')
     torch.save(discriminator.state_dict(), WEIGHTS / f'{args.name}.discriminator.pt')
     (WEIGHTS / f'{args.name}.json').write_text(json.dumps(log, indent=2), encoding='utf-8')
-    print(f"Saved {WEIGHTS / f'{args.name}.pt'}; threshold {final['threshold']} (synthetic validation)")
+    print(f"Saved {WEIGHTS / f'{args.name}.pt'}; threshold {args.threshold}, long side {args.long_side} px")
 
 
 if __name__ == '__main__':

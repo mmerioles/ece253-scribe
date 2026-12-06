@@ -48,8 +48,8 @@ Character error rate over the 28 photos (280 lines of text) that both methods ca
 | Method | Photos it needs | Error |
 | --- | --- | ---: |
 | Nothing (raw photo) | front | 98.7 % |
-| DE-GAN as published | front | 91.9 % |
-| Rowley-Brooke as published | front + back | 53.6 % |
+| DE-GAN as published (authors' weights) | front | 91.9 % |
+| Rowley-Brooke as published (our implementation) | front + back | 53.6 % |
 | **Learned: our retrained DE-GAN** | front | **28.3 %** |
 | **Classical: Rowley-Brooke + our protection** | front + back | **26.8 %** |
 
@@ -79,6 +79,8 @@ uv run main.py bleed             # score the raw photos
 uv run main.py bleed --classic   # remove bleed with the classical method, then score
 uv run main.py bleed --learned   # remove bleed with the learned method, then score
 ```
+
+`main.py` scores all 31 photos, sheet 5 included, so its totals differ a little from the 28-photo table above (the learned method prints 28.9 %).
 
 The learned remover needs trained weights in `bleed/learned/weights/`, which are too large for git; see [learned/README.md](learned/README.md).
 

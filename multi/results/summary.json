@@ -1,0 +1,54 @@
+{
+  "bleed-blur": {
+    "input": {
+      "photos": 6,
+      "cer": 1.064601186552406
+    },
+    "de-bleed-learned_de-blur": {
+      "photos": 6,
+      "cer": 0.7277521423862887
+    },
+    "de-bleed_de-blur": {
+      "photos": 4,
+      "cer": 0.6706467661691542
+    },
+    "de-bleed_de-shadow_de-blur": {
+      "photos": 4,
+      "cer": 0.7711442786069652
+    },
+    "de-blur_de-bleed-learned": {
+      "photos": 6,
+      "cer": 1.2392880685563612
+    },
+    "de-blur_de-shadow": {
+      "photos": 6,
+      "cer": 0.8272907053394858
+    },
+    "de-shadow_de-blur": {
+      "photos": 6,
+      "cer": 0.7501647989452868
+    },
+    "de-shadow_de-blur_de-bleed-learned": {
+      "photos": 6,
+      "cer": 0.8075148319050758
+    }
+  },
+  "shadow-blur": {
+    "input": {
+      "photos": 10,
+      "cer": 0.20666013712047013
+    },
+    "de-blur_de-shadow": {
+      "photos": 9,
+      "cer": 0.25150355385456535
+    },
+    "de-shadow_de-blur": {
+      "photos": 10,
+      "cer": 0.09598432908912831
+    },
+    "de-shadow_de-blur_de-bleed-learned": {
+      "photos": 10,
+      "cer": 0.786973555337904
+    }
+  }
+}

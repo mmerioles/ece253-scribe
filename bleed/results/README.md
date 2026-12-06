@@ -56,4 +56,5 @@ Fine-tuning for phone photos costs accuracy on manuscripts: the network learned 
 
 - Development results: labels are provisional, photos of one sheet are correlated, the classical settings were tuned on sheet 8 and the learned model was picked on sheets 4 and 8.
 - The Rowley-Brooke row is our implementation on the same alignment as the protected method, not the authors' software.
+- `uv run main.py bleed --classic` reproduces the classical total at 26.6 % on the same 28 photos (December 5), and skips sheet 5.
 - The classical scores are from the November 20 run; the raw-photo scores were reproduced exactly in the December run of the learned method.

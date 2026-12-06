@@ -319,9 +319,6 @@ def photo_sample(rng, assets, lines=None, max_zoom=2.0):
             other, _ = assets[rng.integers(len(assets))]
             shape = stroke(warp_crop(rng, other, rng.uniform(0.8, 1.5), mirror=True), rng.uniform(1, 9))
         density = bleed_density(rng, magnify(shape, zoom), zoom)
-    # Graphite and pen sit on the front surface, so at native resolution a stroke stays
-    # a visibly darker line inside bleed (seen on sheet08); boost it there by a random amount.
-    front_density = front_density * (1 + rng.uniform(0, 1.5) * density)
     image = paper(rng, zoom) * (1 - density) * (1 - np.clip(front_density, 0, 0.97))
     target = 1 - (blur(front, sharp) > 0.5).astype(np.float32)
     return camera(rng, image, zoom), target, density

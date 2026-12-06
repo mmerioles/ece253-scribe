@@ -32,7 +32,7 @@ uv run bleed/learned/get_data.py                                  # public datas
 uv run --with pyarrow bleed/learned/prepare_iam.py                # IAM lines -> stroke masks
 # download the authors' weights (link in github.com/dali92002/DE-GAN), unzip, then:
 uv run --with h5py bleed/learned/convert_weights.py weights/binarization_generator_weights.h5
-uv run bleed/learned/train.py --steps 5000                        # see "Training history" for the full sequence
+uv run bleed/learned/train.py --steps 9000 --name degan_bleed     # retrain (see "Retraining"); overwrites weights/degan_bleed.pt
 uv run bleed/learned/run_learned.py --ocr                         # all 31 fronts, CER
 uv run bleed/learned/eval_rowley_brooke.py                        # 50 manuscript images, F-measure
 uv run python -m unittest discover -s bleed/learned -p 'test_*.py'
@@ -69,8 +69,15 @@ Sheets 4 and 8 were the development sheets: their outputs were inspected and the
 | 5 | Pooled dark ink spots in the bleed; 3000 steps | 51.1 % (not kept) |
 | 6 | Strokes at 1-2x size, extra loss weight inside bleed, averaged weights, learning-rate decay; 5000 steps from pass 4; **run at 3000 px** | **26.6 %** |
 | 7 | 5000 more steps | 28.6 % (not kept) |
+| 8 | Strokes kept visible inside bleed; 5000 steps from pass 6 | 28.3 % (27.3 % at threshold 0.5; not kept) |
 
 The biggest single gain was resolution: at a 2000 px long side faint pencil vanishes into the bleed; at 3000 px it stays visible. The same pass-6 model scores 54 % at 2000 px.
+
+## Retraining
+
+The shipped `weights/degan_bleed.pt` is pass 6. It was reached through passes 1-4 while the generator was still changing, so it cannot be reproduced step for step. The closest single run with the final generator is the command above (about an hour on an Apple M6 GPU); **we have not run that single run ourselves**, so expect a similar but not identical score.
+
+`train.py` stores the threshold (0.35) and inference long side (3000 px) inside the weights file, and both `LearnedBleedRemover` and `run_learned.py` read them from there. A weights file without a long side is run at 2000 px, which is much worse.
 
 ## Differences from the paper and the authors' code
 
