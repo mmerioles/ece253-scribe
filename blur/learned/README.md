@@ -30,10 +30,12 @@ weights and fine-tuned on synthetically blurred handwriting lines, then applied 
 * OCR result (see `blur/README.md` for the full table): heavy pen 61.2 → **28.8 %** CER
   (classical v2: 47.1), moderate pen 23.3 → 13.0, light pen 8.9 → 5.7; light pencil 19.2 → 16.5 where
   the zero-shot weights give 105 %. Pencil heavy/double-image: not better than the classical fallback.
-* Weights: `nafnet_hw_best.pth` (206 MB) is **not in git**. Download it from the Colab run (cell 8 copies
-  it to `/content/nafnet_hw_best.pth`) into `blur/learned/weights/`, and clone NAFNet into
-  `blur/learned/NAFNet/` (`git clone --depth 1 https://github.com/megvii-research/NAFNet.git`);
-  both paths are git-ignored. Then `LearnedBlurRemover()` in `blur/removers.py` works out of the box.
+* Weights: `nafnet_hw_best.pth` (206 MB, sha256 `7e65caca…7ad0a4`) is **not in git**; it is published as the
+  GitHub release asset `nafnet-weights-v1`. `LearnedBlurRemover()` / `BlurRemover()` download it into
+  `blur/learned/weights/` and clone NAFNet into `blur/learned/NAFNet/` automatically on first use (both
+  git-ignored); offline, put the file there by hand. The shipped weights are from the second Colab run of
+  the same recipe (Dec 6); the OCR numbers in `blur/README.md` were measured with the first run's weights,
+  which were lost when that runtime expired — same data, epochs and seed-free recipe, so expect ±1–2 pt.
 * Caveat: the NAFNet input normalisation uses whole-frame percentiles (`normalise()` in
   `restore_with_nafnet.py`), without the page mask the classical v2 uses, so dark desk pixels make
   the stretch slightly weaker on some pen photos (logged `contrast` up to 0.85 vs 0.58). The OCR crops

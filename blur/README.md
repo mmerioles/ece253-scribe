@@ -101,7 +101,9 @@ clean = ClassicBlurRemover().filter(photo)   # photo: uint8 RGB (4000, 3000, 3);
 clean = LearnedBlurRemover().filter(photo)   # needs blur/learned/NAFNet + blur/learned/weights/nafnet_hw_best.pth
 ```
 
-`BlurRemover` falls back to the classical branch (and says so once) when the NAFNet weights are not installed.
+On first use the learned branch clones NAFNet and downloads the fine-tuned weights (206 MB release asset
+`nafnet-weights-v1`) into git-ignored folders; needs `torch`. Without torch or network, `BlurRemover`
+falls back to the classical branch for every page and says so once.
 
 Output is the contrast-normalised grayscale page replicated to RGB (paper white, ink black) at the
 input size — the image the OCR numbers above were measured on. `remover.last_info` holds the

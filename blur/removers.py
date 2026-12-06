@@ -17,9 +17,10 @@ ClassicBlurRemover  — L0 blind kernel estimation (Pan et al. 2014) + hyper-
     laptop CPU. When a guard rejects the kernel the contrast-stretched page is
     returned (``last_info['guard']`` says which guard fired).
 LearnedBlurRemover  — NAFNet-width32 fine-tuned on synthetic handwriting blur
-    (blur/learned/). ~1.5 s per page on a GPU, ~1 min on CPU. Needs
-    blur/learned/NAFNet (git clone https://github.com/megvii-research/NAFNet) and
-    blur/learned/weights/nafnet_hw_best.pth (from the Colab run; not in git).
+    (blur/learned/). ~1.5 s per page on a GPU, ~1 min on CPU. Needs torch. On
+    first use it clones NAFNet into blur/learned/NAFNet and downloads the
+    fine-tuned weights (206 MB, GitHub release asset) into blur/learned/weights/;
+    both paths are git-ignored. Offline: put nafnet_hw_best.pth there yourself.
 """
 from __future__ import annotations
 
@@ -82,20 +83,46 @@ class LearnedBlurRemover(ArtifactRemover):
 
     DEFAULT_REPO = BLUR / "learned" / "NAFNet"
     DEFAULT_CKPT = BLUR / "learned" / "weights" / "nafnet_hw_best.pth"
+    # fine-tuned weights (206 MB) are not in git: published as a GitHub release asset
+    WEIGHTS_URL = "https://github.com/mmerioles/ece253-scribe/releases/download/nafnet-weights-v1/nafnet_hw_best.pth"
+    WEIGHTS_SHA256 = "7e65caca68625fab05389b13bfa03dc4a1a888ab9302570e48a21ac7da7ad0a4"
+    WEIGHTS_BYTES = 206010373
+    NAFNET_GIT = "https://github.com/megvii-research/NAFNet.git"
+
+    @classmethod
+    def ensure_assets(cls, ckpt: Path, repo: Path, download: bool = True) -> None:
+        """Fetch the NAFNet code (git clone) and the fine-tuned weights (release asset)
+        if they are missing. Both locations are git-ignored."""
+        import subprocess, urllib.request, hashlib, shutil
+        if not (repo / "basicsr" / "models" / "archs" / "NAFNet_arch.py").exists():
+            if not download or shutil.which("git") is None:
+                raise FileNotFoundError(f"NAFNet repo not found at {repo}. Run: git clone --depth 1 {cls.NAFNET_GIT} {repo}")
+            print(f"[LearnedBlurRemover] cloning NAFNet into {repo} ...", flush=True)
+            repo.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "clone", "--depth", "1", cls.NAFNET_GIT, str(repo)], check=True)
+        if not ckpt.exists():
+            if not download:
+                raise FileNotFoundError(f"NAFNet weights not found at {ckpt}; download {cls.WEIGHTS_URL}")
+            print(f"[LearnedBlurRemover] downloading weights ({cls.WEIGHTS_BYTES / 1e6:.0f} MB) from {cls.WEIGHTS_URL} ...", flush=True)
+            ckpt.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ckpt.with_suffix(".part")
+            urllib.request.urlretrieve(cls.WEIGHTS_URL, tmp)
+            h = hashlib.sha256()
+            with tmp.open("rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            if h.hexdigest() != cls.WEIGHTS_SHA256:
+                tmp.unlink(missing_ok=True)
+                raise RuntimeError("downloaded weights failed the checksum; delete and retry, or download manually: " + cls.WEIGHTS_URL)
+            tmp.rename(ckpt)
+            print(f"[LearnedBlurRemover] weights saved to {ckpt}", flush=True)
 
     def __init__(self, ckpt: str | Path | None = None, nafnet_repo: str | Path | None = None,
-                 arch: str = "width32", device: str | None = None, work: int = 1400) -> None:
+                 arch: str = "width32", device: str | None = None, work: int = 1400, download: bool = True) -> None:
         import restore_with_nafnet as rwn
         ckpt = Path(ckpt or self.DEFAULT_CKPT)
         repo = Path(nafnet_repo or self.DEFAULT_REPO)
-        if not ckpt.exists():
-            raise FileNotFoundError(
-                f"NAFNet weights not found at {ckpt}. Download nafnet_hw_best.pth from the Colab run "
-                f"(blur/learned/colab_nafnet.ipynb, cell 8) into blur/learned/weights/, or pass ckpt=...")
-        if not (repo / "basicsr" / "models" / "archs" / "NAFNet_arch.py").exists():
-            raise FileNotFoundError(
-                f"NAFNet repo not found at {repo}. Run: git clone --depth 1 "
-                f"https://github.com/megvii-research/NAFNet.git {repo}  (or pass nafnet_repo=...)")
+        self.ensure_assets(ckpt, repo, download=download)
         if device is None:
             import torch
             device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
@@ -149,8 +176,8 @@ class BlurRemover(ArtifactRemover):
         if self.learned is None:
             try:
                 self.learned = LearnedBlurRemover()
-            except (FileNotFoundError, ImportError) as e:
-                print(f"[BlurRemover] learned branch unavailable ({str(e).splitlines()[0][:80]}...); using classical v2 for all pages")
+            except Exception as e:  # missing torch, offline, checksum failure ...
+                print(f"[BlurRemover] learned branch unavailable ({type(e).__name__}: {str(e).splitlines()[0][:90]}); using classical v2 for all pages")
                 self.learned = None
         self.last_info: dict = {}
 
