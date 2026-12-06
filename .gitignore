@@ -3,3 +3,7 @@ __pycache__/
 **/outputs/*
 !**/outputs/.gitkeep
 .DS_Store
+
+# learned bleed branch: downloaded datasets and model weights
+bleed/learned/data/
+bleed/learned/weights/

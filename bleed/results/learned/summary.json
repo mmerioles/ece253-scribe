@@ -1,0 +1,453 @@
+{
+  "long_side": {
+    "otsu": 2000,
+    "sauvola": 2000,
+    "degan_official": 2000,
+    "degan_bleed": 3000
+  },
+  "model": "microsoft/trocr-base-handwritten",
+  "revision": "eaacaf452b06415df8f10bb6fad3a4c11e609406",
+  "development_sheets": [
+    "sheet04",
+    "sheet08"
+  ],
+  "mean_restore_seconds": {
+    "degan_bleed": 9.46527865625197
+  },
+  "scores": {
+    "all": {
+      "input": {
+        "captures": 31,
+        "line_count": 310,
+        "normalized_cer": 0.8989274447949527,
+        "normalized_wer": 1.1258644536652835,
+        "exact_lines": 16
+      },
+      "otsu": {
+        "captures": 31,
+        "line_count": 310,
+        "normalized_cer": 0.8016403785488959,
+        "normalized_wer": 1.033886583679115,
+        "exact_lines": 22
+      },
+      "sauvola": {
+        "captures": 31,
+        "line_count": 310,
+        "normalized_cer": 0.774384858044164,
+        "normalized_wer": 1.062240663900415,
+        "exact_lines": 11
+      },
+      "degan_official": {
+        "captures": 31,
+        "line_count": 310,
+        "normalized_cer": 0.8729337539432177,
+        "normalized_wer": 1.1300138312586445,
+        "exact_lines": 1
+      },
+      "degan_bleed": {
+        "captures": 31,
+        "line_count": 310,
+        "normalized_cer": 0.30006309148264987,
+        "normalized_wer": 0.5186721991701245,
+        "exact_lines": 40
+      }
+    },
+    "classical_processed_28": {
+      "input": {
+        "captures": 28,
+        "line_count": 280,
+        "normalized_cer": 0.98714545200503,
+        "normalized_wer": 1.224006116207951,
+        "exact_lines": 0
+      },
+      "otsu": {
+        "captures": 28,
+        "line_count": 280,
+        "normalized_cer": 0.8796981975688137,
+        "normalized_wer": 1.1261467889908257,
+        "exact_lines": 0
+      },
+      "sauvola": {
+        "captures": 28,
+        "line_count": 280,
+        "normalized_cer": 0.8460248707559033,
+        "normalized_wer": 1.1345565749235473,
+        "exact_lines": 0
+      },
+      "degan_official": {
+        "captures": 28,
+        "line_count": 280,
+        "normalized_cer": 0.9185412882492665,
+        "normalized_wer": 1.1681957186544343,
+        "exact_lines": 0
+      },
+      "degan_bleed": {
+        "captures": 28,
+        "line_count": 280,
+        "normalized_cer": 0.28321922593265336,
+        "normalized_wer": 0.49311926605504586,
+        "exact_lines": 40
+      }
+    },
+    "sheet05": {
+      "input": {
+        "captures": 3,
+        "line_count": 30,
+        "normalized_cer": 0.07682291666666667,
+        "normalized_wer": 0.1956521739130435,
+        "exact_lines": 16
+      },
+      "otsu": {
+        "captures": 3,
+        "line_count": 30,
+        "normalized_cer": 0.07421875,
+        "normalized_wer": 0.15942028985507245,
+        "exact_lines": 22
+      },
+      "sauvola": {
+        "captures": 3,
+        "line_count": 30,
+        "normalized_cer": 0.10677083333333333,
+        "normalized_wer": 0.37681159420289856,
+        "exact_lines": 11
+      },
+      "degan_official": {
+        "captures": 3,
+        "line_count": 30,
+        "normalized_cer": 0.4479166666666667,
+        "normalized_wer": 0.7681159420289855,
+        "exact_lines": 1
+      },
+      "degan_bleed": {
+        "captures": 3,
+        "line_count": 30,
+        "normalized_cer": 0.45703125,
+        "normalized_wer": 0.7608695652173914,
+        "exact_lines": 0
+      }
+    },
+    "excluding_development_sheets": {
+      "input": {
+        "captures": 22,
+        "line_count": 220,
+        "normalized_cer": 0.9816856330014224,
+        "normalized_wer": 1.2057971014492754,
+        "exact_lines": 0
+      },
+      "otsu": {
+        "captures": 22,
+        "line_count": 220,
+        "normalized_cer": 0.8636201991465149,
+        "normalized_wer": 1.0956521739130434,
+        "exact_lines": 0
+      },
+      "sauvola": {
+        "captures": 22,
+        "line_count": 220,
+        "normalized_cer": 0.8358819345661451,
+        "normalized_wer": 1.1178743961352657,
+        "exact_lines": 0
+      },
+      "degan_official": {
+        "captures": 22,
+        "line_count": 220,
+        "normalized_cer": 0.9182076813655761,
+        "normalized_wer": 1.1555555555555554,
+        "exact_lines": 0
+      },
+      "degan_bleed": {
+        "captures": 22,
+        "line_count": 220,
+        "normalized_cer": 0.28787339971550496,
+        "normalized_wer": 0.4956521739130435,
+        "exact_lines": 23
+      }
+    }
+  },
+  "per_sheet": {
+    "input": {
+      "sheet01": 0.7620915032679738,
+      "sheet02": 1.0,
+      "sheet03": 0.8157524613220816,
+      "sheet04": 1.031372549019608,
+      "sheet05": 0.07682291666666667,
+      "sheet06": 1.015748031496063,
+      "sheet07": 1.166023166023166,
+      "sheet08": 0.9830729166666666,
+      "sheet09": 1.0186567164179106,
+      "sheet10": 1.0638569604086845
+    },
+    "otsu": {
+      "sheet01": 0.7790849673202614,
+      "sheet02": 0.9270833333333334,
+      "sheet03": 0.7609001406469761,
+      "sheet04": 0.8771241830065359,
+      "sheet05": 0.07421875,
+      "sheet06": 0.8553149606299213,
+      "sheet07": 0.9227799227799228,
+      "sheet08": 1.0,
+      "sheet09": 0.9067164179104478,
+      "sheet10": 0.8850574712643678
+    },
+    "sauvola": {
+      "sheet01": 0.6862745098039216,
+      "sheet02": 0.8919270833333334,
+      "sheet03": 0.6554149085794655,
+      "sheet04": 0.8928104575163399,
+      "sheet05": 0.10677083333333333,
+      "sheet06": 0.8454724409448819,
+      "sheet07": 0.9330759330759331,
+      "sheet08": 0.8736979166666666,
+      "sheet09": 0.9029850746268657,
+      "sheet10": 0.913154533844189
+    },
+    "degan_official": {
+      "sheet01": 0.7647058823529411,
+      "sheet02": 0.9518229166666666,
+      "sheet03": 0.8860759493670886,
+      "sheet04": 0.8941176470588236,
+      "sheet05": 0.4479166666666667,
+      "sheet06": 0.9350393700787402,
+      "sheet07": 0.9768339768339769,
+      "sheet08": 0.9453125,
+      "sheet09": 0.904228855721393,
+      "sheet10": 0.9987228607918263
+    },
+    "degan_bleed": {
+      "sheet01": 0.403921568627451,
+      "sheet02": 0.75,
+      "sheet03": 0.1279887482419128,
+      "sheet04": 0.06143790849673202,
+      "sheet05": 0.45703125,
+      "sheet06": 0.26476377952755903,
+      "sheet07": 0.148005148005148,
+      "sheet08": 0.4700520833333333,
+      "sheet09": 0.1654228855721393,
+      "sheet10": 0.16091954022988506
+    }
+  },
+  "per_capture": {
+    "input": {
+      "sheet01/front-01": 0.7803921568627451,
+      "sheet01/front-02": 0.7098039215686275,
+      "sheet01/front-03": 0.796078431372549,
+      "sheet02/front-01": 0.9765625,
+      "sheet02/front-02": 1.0,
+      "sheet02/front-03": 1.0234375,
+      "sheet03/front-01": 0.7805907172995781,
+      "sheet03/front-02": 0.8565400843881856,
+      "sheet03/front-03": 0.810126582278481,
+      "sheet04/front-01": 1.0823529411764705,
+      "sheet04/front-02": 1.0431372549019609,
+      "sheet04/front-03": 0.9686274509803922,
+      "sheet05/front-01": 0.03515625,
+      "sheet05/front-02": 0.12109375,
+      "sheet05/front-03": 0.07421875,
+      "sheet06/front-01": 0.9645669291338582,
+      "sheet06/front-02": 1.0275590551181102,
+      "sheet06/front-03": 1.0748031496062993,
+      "sheet06/front-04": 0.9960629921259843,
+      "sheet07/front-01": 1.1081081081081081,
+      "sheet07/front-02": 1.2625482625482625,
+      "sheet07/front-03": 1.1274131274131274,
+      "sheet08/front-01": 0.96875,
+      "sheet08/front-02": 1.02734375,
+      "sheet08/front-03": 0.953125,
+      "sheet09/front-01": 1.0485074626865671,
+      "sheet09/front-02": 0.9701492537313433,
+      "sheet09/front-03": 1.037313432835821,
+      "sheet10/front-01": 1.0766283524904214,
+      "sheet10/front-02": 1.0076628352490422,
+      "sheet10/front-03": 1.10727969348659
+    },
+    "otsu": {
+      "sheet01/front-01": 0.7215686274509804,
+      "sheet01/front-02": 0.7647058823529411,
+      "sheet01/front-03": 0.8509803921568627,
+      "sheet02/front-01": 0.94921875,
+      "sheet02/front-02": 0.8828125,
+      "sheet02/front-03": 0.94921875,
+      "sheet03/front-01": 0.6835443037974683,
+      "sheet03/front-02": 0.7763713080168776,
+      "sheet03/front-03": 0.8227848101265823,
+      "sheet04/front-01": 0.8392156862745098,
+      "sheet04/front-02": 0.9372549019607843,
+      "sheet04/front-03": 0.8549019607843137,
+      "sheet05/front-01": 0.078125,
+      "sheet05/front-02": 0.08203125,
+      "sheet05/front-03": 0.0625,
+      "sheet06/front-01": 0.8464566929133859,
+      "sheet06/front-02": 0.8700787401574803,
+      "sheet06/front-03": 0.8622047244094488,
+      "sheet06/front-04": 0.84251968503937,
+      "sheet07/front-01": 0.8455598455598455,
+      "sheet07/front-02": 0.8918918918918919,
+      "sheet07/front-03": 1.0308880308880308,
+      "sheet08/front-01": 1.0078125,
+      "sheet08/front-02": 1.00390625,
+      "sheet08/front-03": 0.98828125,
+      "sheet09/front-01": 0.8805970149253731,
+      "sheet09/front-02": 0.9216417910447762,
+      "sheet09/front-03": 0.917910447761194,
+      "sheet10/front-01": 0.8582375478927203,
+      "sheet10/front-02": 0.9310344827586207,
+      "sheet10/front-03": 0.8659003831417624
+    },
+    "sauvola": {
+      "sheet01/front-01": 0.6549019607843137,
+      "sheet01/front-02": 0.6862745098039216,
+      "sheet01/front-03": 0.7176470588235294,
+      "sheet02/front-01": 0.90625,
+      "sheet02/front-02": 0.87109375,
+      "sheet02/front-03": 0.8984375,
+      "sheet03/front-01": 0.6877637130801688,
+      "sheet03/front-02": 0.5949367088607594,
+      "sheet03/front-03": 0.6835443037974683,
+      "sheet04/front-01": 0.8509803921568627,
+      "sheet04/front-02": 1.003921568627451,
+      "sheet04/front-03": 0.8235294117647058,
+      "sheet05/front-01": 0.08203125,
+      "sheet05/front-02": 0.1328125,
+      "sheet05/front-03": 0.10546875,
+      "sheet06/front-01": 0.8503937007874016,
+      "sheet06/front-02": 0.9015748031496063,
+      "sheet06/front-03": 0.84251968503937,
+      "sheet06/front-04": 0.7874015748031497,
+      "sheet07/front-01": 0.9575289575289575,
+      "sheet07/front-02": 0.9420849420849421,
+      "sheet07/front-03": 0.8996138996138996,
+      "sheet08/front-01": 0.82421875,
+      "sheet08/front-02": 0.8828125,
+      "sheet08/front-03": 0.9140625,
+      "sheet09/front-01": 0.9104477611940298,
+      "sheet09/front-02": 0.8619402985074627,
+      "sheet09/front-03": 0.9365671641791045,
+      "sheet10/front-01": 1.0191570881226053,
+      "sheet10/front-02": 0.8544061302681992,
+      "sheet10/front-03": 0.8659003831417624
+    },
+    "degan_official": {
+      "sheet01/front-01": 0.796078431372549,
+      "sheet01/front-02": 0.7529411764705882,
+      "sheet01/front-03": 0.7450980392156863,
+      "sheet02/front-01": 0.99609375,
+      "sheet02/front-02": 0.890625,
+      "sheet02/front-03": 0.96875,
+      "sheet03/front-01": 0.9451476793248945,
+      "sheet03/front-02": 0.890295358649789,
+      "sheet03/front-03": 0.8227848101265823,
+      "sheet04/front-01": 0.9019607843137255,
+      "sheet04/front-02": 0.8705882352941177,
+      "sheet04/front-03": 0.9098039215686274,
+      "sheet05/front-01": 0.46484375,
+      "sheet05/front-02": 0.41015625,
+      "sheet05/front-03": 0.46875,
+      "sheet06/front-01": 0.9960629921259843,
+      "sheet06/front-02": 0.8976377952755905,
+      "sheet06/front-03": 0.984251968503937,
+      "sheet06/front-04": 0.8622047244094488,
+      "sheet07/front-01": 1.0347490347490347,
+      "sheet07/front-02": 0.9845559845559846,
+      "sheet07/front-03": 0.9111969111969112,
+      "sheet08/front-01": 1.09375,
+      "sheet08/front-02": 0.91796875,
+      "sheet08/front-03": 0.82421875,
+      "sheet09/front-01": 0.8917910447761194,
+      "sheet09/front-02": 0.9589552238805971,
+      "sheet09/front-03": 0.8619402985074627,
+      "sheet10/front-01": 1.0191570881226053,
+      "sheet10/front-02": 1.0153256704980842,
+      "sheet10/front-03": 0.9616858237547893
+    },
+    "degan_bleed": {
+      "sheet01/front-01": 0.0784313725490196,
+      "sheet01/front-02": 0.26666666666666666,
+      "sheet01/front-03": 0.8666666666666667,
+      "sheet02/front-01": 0.5703125,
+      "sheet02/front-02": 0.97265625,
+      "sheet02/front-03": 0.70703125,
+      "sheet03/front-01": 0.10126582278481013,
+      "sheet03/front-02": 0.1518987341772152,
+      "sheet03/front-03": 0.1308016877637131,
+      "sheet04/front-01": 0.054901960784313725,
+      "sheet04/front-02": 0.08235294117647059,
+      "sheet04/front-03": 0.047058823529411764,
+      "sheet05/front-01": 0.45703125,
+      "sheet05/front-02": 0.47265625,
+      "sheet05/front-03": 0.44140625,
+      "sheet06/front-01": 0.2125984251968504,
+      "sheet06/front-02": 0.24803149606299213,
+      "sheet06/front-03": 0.2874015748031496,
+      "sheet06/front-04": 0.3110236220472441,
+      "sheet07/front-01": 0.14285714285714285,
+      "sheet07/front-02": 0.16216216216216217,
+      "sheet07/front-03": 0.138996138996139,
+      "sheet08/front-01": 0.49609375,
+      "sheet08/front-02": 0.4765625,
+      "sheet08/front-03": 0.4375,
+      "sheet09/front-01": 0.14925373134328357,
+      "sheet09/front-02": 0.20149253731343283,
+      "sheet09/front-03": 0.1455223880597015,
+      "sheet10/front-01": 0.1532567049808429,
+      "sheet10/front-02": 0.09961685823754789,
+      "sheet10/front-03": 0.22988505747126436
+    }
+  },
+  "classical_reference": {
+    "source": "bleed/results/classic/summary.json",
+    "classical_processed_28": {
+      "input": {
+        "captures": 28,
+        "normalized_cer": 0.98714545200503
+      },
+      "rowley_brooke": {
+        "captures": 28,
+        "normalized_cer": 0.5358390387033674
+      },
+      "minimal": {
+        "captures": 28,
+        "normalized_cer": 0.26784965767779795
+      }
+    },
+    "excluding_development_sheets": {
+      "input": {
+        "captures": 22,
+        "normalized_cer": 0.9816856330014224
+      },
+      "rowley_brooke": {
+        "captures": 22,
+        "normalized_cer": 0.5337837837837838
+      },
+      "minimal": {
+        "captures": 22,
+        "normalized_cer": 0.2708036984352774
+      }
+    }
+  },
+  "rowley_brooke_database": {
+    "images": 50,
+    "resolution": "native",
+    "mean": {
+      "otsu": {
+        "f": 0.8321363295697337,
+        "precision": 0.8217668252959416,
+        "recall": 0.8503271385917301
+      },
+      "sauvola": {
+        "f": 0.8094948092158399,
+        "precision": 0.8742758441716354,
+        "recall": 0.7623587733433769
+      },
+      "degan_official": {
+        "f": 0.8547008310262889,
+        "precision": 0.8509078018261973,
+        "recall": 0.8744158899307637
+      },
+      "degan_bleed": {
+        "f": 0.7202478617169743,
+        "precision": 0.9512775817505782,
+        "recall": 0.5886538470145969
+      }
+    }
+  }
+}

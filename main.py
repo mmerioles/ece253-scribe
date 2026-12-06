@@ -93,11 +93,29 @@ def evaluate(image_path, references, boxes, processor=None, model=None, output=N
     return references, predictions
 
 
+def restore(remover, image_path, cleaned_path):
+    """Run an artifact remover on one bleed front (and its back.jpg) and save the result."""
+    import numpy as np
+
+    def load(path):
+        return np.array(ImageOps.exif_transpose(Image.open(path)).convert("RGB"))
+
+    cleaned_path.parent.mkdir(parents=True, exist_ok=True)
+    result = remover.filter(load(image_path), load(image_path.parent / "back.jpg"))
+    Image.fromarray(result).save(cleaned_path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", choices=["bleed", "blur", "shadow"])
     parser.add_argument("--prepare-only", action="store_true", help="Save crops without loading OCR")
+    method = parser.add_mutually_exclusive_group()
+    method.add_argument("--classic", action="store_true", help="bleed: remove bleed with front + back photos, then score")
+    method.add_argument("--learned", action="store_true", help="bleed: remove bleed with DE-GAN (front only), then score")
     args = parser.parse_args()
+    remover_name = "classic" if args.classic else "learned" if args.learned else None
+    if remover_name and args.artifact != "bleed":
+        parser.error("--classic and --learned are only available for bleed")
     folder = Path(__file__).resolve().parent / args.artifact
     images = sorted(p for p in (folder / "inputs").rglob("*")
                     if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
@@ -128,10 +146,28 @@ def main():
         model = VisionEncoderDecoderModel.from_pretrained(
             MODEL, revision=REVISION, use_safetensors=True).eval()
 
-    all_refs, all_preds = [], []
+    remover = None
+    if remover_name:
+        from bleed.removers import ClassicBleedRemover, LearnedBleedRemover
+        remover = ClassicBleedRemover() if args.classic else LearnedBleedRemover()
+
+    all_refs, all_preds, failed = [], [], []
     for image_path, references, boxes in jobs:
-        print(f"\n--- {image_path.relative_to(folder / 'inputs')} ---", flush=True)
-        output = folder / "outputs" / image_path.relative_to(folder / "inputs").with_suffix("")
+        name = image_path.relative_to(folder / "inputs").with_suffix("")
+        print(f"\n--- {name} ---", flush=True)
+        output = folder / "outputs" / name
+        if remover:
+            # Clean the photo first (kept on disk, so a rerun only repeats the OCR).
+            output = folder / "outputs" / remover_name / name
+            cleaned = output.with_suffix(".png")
+            if not cleaned.exists():
+                try:
+                    restore(remover, image_path, cleaned)
+                except Exception as error:  # e.g. the back photo could not be aligned
+                    print(f"SKIPPED: {error}", flush=True)
+                    failed.append(name.as_posix())
+                    continue
+            image_path = cleaned
         result = evaluate(image_path, references, boxes, processor, model, output)
         if result:
             all_refs.extend(result[0])
@@ -141,10 +177,12 @@ def main():
     refs, preds = list(map(normalize, all_refs)), list(map(normalize, all_preds))
     summary = {
         "artifact": args.artifact,
+        "method": remover_name or "none (raw photos)",
+        "skipped": failed,
         "model": MODEL,
         "model_revision": REVISION,
         "images": [p.relative_to(folder / "inputs").as_posix() for p in images],
-        "image_count": len(images),
+        "image_count": len(images) - len(failed),
         "line_count": len(all_refs),
         "strict_cer": cer(all_refs, all_preds),
         "strict_wer": wer(all_refs, all_preds),
@@ -152,8 +190,10 @@ def main():
         "normalized_wer": wer(refs, preds),
         "normalized_exact_lines": sum(a == b for a, b in zip(refs, preds)),
     }
-    (folder / "outputs" / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"\nSET TOTAL: {len(images)} image(s), {len(all_refs)} lines")
+    summary_name = f"summary-{remover_name}.json" if remover_name else "summary.json"
+    (folder / "outputs" / summary_name).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(f"\nSET TOTAL ({summary['method']}): {len(images) - len(failed)} image(s), {len(all_refs)} lines"
+          + (f"; skipped {len(failed)}: {', '.join(failed)}" if failed else ""))
     print(f"Normalized CER: {summary['normalized_cer']:.2%} | WER: {summary['normalized_wer']:.2%}")
 
 
