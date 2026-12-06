@@ -50,12 +50,13 @@ except ImportError:  # main.py pulls in torch/jiwer; keep this script usable wit
 
 NAME = re.compile(r"^(?P<writer>[a-z]+)_(?P<page>p\d+)_(?P<cond>[a-z_]+?)(?:__(?P<method>[a-z0-9]+))?$")
 COND_ORDER = ["clean", "blur_motion_mild", "blur_motion_severe", "blur_defocus_moderate"]
-METHOD_ORDER = ["none", "ctrl", "cn", "cnf", "l0", "l0v2", "l0v2f", "nafnet0", "nafnet"]
+METHOD_ORDER = ["none", "ctrl", "cn", "cnf", "l0", "l0v2", "l0v2f", "nafnet0", "nafnet", "routed"]
 METHOD_LABEL = {"none": "original photo", "ctrl": "resized control", "cn": "contrast-stretch only",
                 "cnf": "flatten + contrast-stretch only",
                 "l0": "L0 blind deblur (v1)", "l0v2": "L0 blind deblur v2 (pencil fix)",
                 "l0v2f": "L0 blind deblur v2 + illumination flattening",
-                "nafnet0": "NAFNet (GoPro weights, zero-shot)", "nafnet": "NAFNet (fine-tuned)"}
+                "nafnet0": "NAFNet (GoPro weights, zero-shot)", "nafnet": "NAFNet (fine-tuned)",
+                "routed": "routed by ink (pen: NAFNet, pencil: L0 v2) = BlurRemover"}
 SEVERITY_ORDER = ["clean", "light", "moderate", "heavy", "unlabelled"]
 
 
@@ -69,6 +70,9 @@ def main() -> int:
                          "(light / moderate / heavy) instead of the shutter-setting condition")
     ap.add_argument("--split-instrument", action="store_true",
                     help="also split pen (p01-p07) vs pencil (p08-p10) pages")
+    ap.add_argument("--routed", action="store_true",
+                    help="add the 'routed' method: NAFNet rows for pen pages + L0 v2 rows for pencil pages "
+                         "(what blur/removers.py BlurRemover does, by measured ink contrast)")
     args = ap.parse_args()
     measured = {}
     if args.severity:
@@ -88,15 +92,21 @@ def main() -> int:
             cond = measured.get((page, cond), "unlabelled")
         if args.split_instrument:
             cond = f"{cond} / {'pencil' if page in PENCIL else 'pen'}"
-        refs, preds, pages = groups[(cond, method)]
+        targets = [(cond, method)]
+        if args.routed and method == ("l0v2" if page in PENCIL else "nafnet"):
+            targets.append((cond, "routed"))
+        rows_ = []
         with comp.open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 r, p = row["reference"], row["prediction"]
                 if not args.strict:
                     r, p = normalize(r), normalize(p)
-                refs.append(r)
-                preds.append(p)
-        pages.add(page)
+                rows_.append((r, p))
+        for key in targets:
+            refs, preds, pages = groups[key]
+            refs.extend(r for r, _ in rows_)
+            preds.extend(p for _, p in rows_)
+            pages.add(page)
 
     rows = []
     base_order = SEVERITY_ORDER if args.severity else COND_ORDER

@@ -18,8 +18,8 @@ class ArtifactRemoverTest(unittest.TestCase):
             self.assertTrue(issubclass(remover, ArtifactRemover))
 
     def test_blur_removers_inherit_it(self):
-        from blur.removers import ClassicBlurRemover, LearnedBlurRemover
-        for remover in (ClassicBlurRemover, LearnedBlurRemover):
+        from blur.removers import BlurRemover, ClassicBlurRemover, LearnedBlurRemover
+        for remover in (BlurRemover, ClassicBlurRemover, LearnedBlurRemover):
             self.assertTrue(issubclass(remover, ArtifactRemover))
 
 

@@ -4,7 +4,10 @@
     clean = ClassicBlurRemover().filter(photo)          # photo: uint8 RGB (4000, 3000, 3)
     clean = LearnedBlurRemover().filter(photo)          # needs the NAFNet clone + fine-tuned weights
 
-Both return a uint8 RGB array of the same shape. Blur removal works on the
+BlurRemover (default for the pipeline) routes by ink: pen → NAFNet, faint pencil →
+classical v2; falls back to classical when the weights are missing.
+
+All return a uint8 RGB array of the same shape. Blur removal works on the
 luminance only, so the output is a grayscale page replicated to 3 channels with
 paper mapped to white and ink to black (the same contrast-normalised image that
 the OCR evaluation scored as ``__l0v2`` / ``__nafnet``). Neither needs ``back``.
@@ -110,6 +113,56 @@ class LearnedBlurRemover(ArtifactRemover):
         return _to_rgb_uint8(out, image.shape[:2])
 
 
+def estimate_ink_contrast(image: np.ndarray, work: int = 1400, patch_px: int = 256) -> float:
+    """Ink contrast (paper 80th pct − ink 2nd pct, 0–1) on the darkest of three
+    high-ink text patches inside the page polygon. Pen pages measure ≥ 0.32 on
+    our captures, pencil ≤ 0.15; the darkest patch (minimum) is used so that a
+    shadow band on a pencil page cannot masquerade as pen."""
+    import restore_blur_photos as rbp
+    from scribe_blur import patch as _patch
+    g_work = rbp.resize_long(_to_gray_float(image), work)
+    g_masked, (iy0, ix0, iy1, ix1) = rbp.page_masked(g_work)
+    inner = g_masked[iy0:iy1, ix0:ix1]
+    cs = []
+    for by, bx, bh, bw in _patch.select_high_ink_patch(inner, patch_px, n=3):
+        pt = g_work[by + iy0: by + iy0 + bh, bx + ix0: bx + ix0 + bw]
+        cs.append(float(np.percentile(pt, 80) - np.percentile(pt, 2)))
+    return min(cs) if cs else 0.0
+
+
+class BlurRemover(ArtifactRemover):
+    """Default blur remover for the pipeline: route by ink.
+
+    Measured on our 20 photos, the fine-tuned NAFNet is best on every pen group
+    (heavy blur 61 → 29 % CER) but the guarded classical v2 is better on faint
+    pencil (where the network's output is unstable). This class estimates the
+    ink contrast and sends pen (contrast ≥ ``pen_threshold``) to
+    LearnedBlurRemover and pencil to ClassicBlurRemover. If the NAFNet weights
+    are not installed it falls back to the classical branch for everything and
+    says so once."""
+
+    def __init__(self, pen_threshold: float = 0.25, learned: LearnedBlurRemover | None = None,
+                 classic: ClassicBlurRemover | None = None) -> None:
+        self.pen_threshold = pen_threshold
+        self.classic = classic or ClassicBlurRemover()
+        self.learned = learned
+        if self.learned is None:
+            try:
+                self.learned = LearnedBlurRemover()
+            except (FileNotFoundError, ImportError) as e:
+                print(f"[BlurRemover] learned branch unavailable ({str(e).splitlines()[0][:80]}...); using classical v2 for all pages")
+                self.learned = None
+        self.last_info: dict = {}
+
+    def filter(self, image: np.ndarray, back: np.ndarray | None = None) -> np.ndarray:
+        c = estimate_ink_contrast(image)
+        use_learned = self.learned is not None and c >= self.pen_threshold
+        remover = self.learned if use_learned else self.classic
+        out = remover.filter(image)
+        self.last_info = dict(ink_contrast=round(c, 3), route="nafnet" if use_learned else "classical_v2", **remover.last_info)
+        return out
+
+
 if __name__ == "__main__":  # quick manual check: python blur/removers.py photo.jpg
     import argparse
     from PIL import Image, ImageOps
@@ -117,12 +170,13 @@ if __name__ == "__main__":  # quick manual check: python blur/removers.py photo.
     ap = argparse.ArgumentParser()
     ap.add_argument("photo", type=Path)
     ap.add_argument("--learned", action="store_true")
+    ap.add_argument("--auto", action="store_true", help="route by ink (BlurRemover)")
     ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args()
     img = np.array(ImageOps.exif_transpose(Image.open(a.photo)).convert("RGB"))
-    remover = LearnedBlurRemover() if a.learned else ClassicBlurRemover()
+    remover = BlurRemover() if a.auto else (LearnedBlurRemover() if a.learned else ClassicBlurRemover())
     result = remover.filter(img)
     print(remover.last_info)
-    out = a.out or a.photo.with_name(a.photo.stem + ("__learned" if a.learned else "__classic") + ".png")
+    out = a.out or a.photo.with_name(a.photo.stem + ("__auto" if a.auto else "__learned" if a.learned else "__classic") + ".png")
     Image.fromarray(result).save(out)
     print("wrote", out, result.shape, result.dtype)

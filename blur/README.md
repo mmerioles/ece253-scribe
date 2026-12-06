@@ -56,14 +56,17 @@ uv run blur/summarize_by_condition.py       # CER/WER per condition x method (Ma
 Grouped by **measured** severity and instrument (`blur/outputs/by_severity_instrument.csv`,
 figure `blur/outputs/fig_cer_by_severity.png`). Lower is better; best per row in bold.
 
-| severity / instrument | lines | photo | contrast only | L0 v1 | L0 v2 | L0 v2 flat | NAFNet 0-shot | NAFNet fine-tuned |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| light / pen | 41 | 8.9 | 12.3 | 10.5 | 8.6 | 7.6 | **5.2** | 5.7 |
-| moderate / pen | 64 | 23.3 | 22.8 | 18.7 | 19.1 | 17.6 | 16.1 | **13.0** |
-| heavy / pen | 54 | 61.2 | 55.1 | 51.0 | 47.1 | 47.1 | 36.7 | **28.8** |
-| light / pencil | 30 | 19.2 | 16.2 | **12.4** | 14.6 | 13.5 | 105.5 | 16.5 |
-| moderate / pencil (p10 severe, double image) | 10 | **49.4** | 56.9 | 76.1 | 56.9 (guard → cn) | 67.1 | 86.3 | 61.6 |
-| heavy / pencil (p10 defocus) | 10 | 52.9 | **38.8** | 110.2 | **38.8** (guard → cn) | 40.0 | 66.3 | 42.7 |
+| severity / instrument | lines | photo | contrast only | L0 v1 | L0 v2 | L0 v2 flat | NAFNet 0-shot | NAFNet fine-tuned | **BlurRemover** (routed) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| light / pen | 41 | 8.9 | 12.3 | 10.5 | 8.6 | 7.6 | **5.2** | 5.7 | 5.7 |
+| moderate / pen | 64 | 23.3 | 22.8 | 18.7 | 19.1 | 17.6 | 16.1 | **13.0** | 13.0 |
+| heavy / pen | 54 | 61.2 | 55.1 | 51.0 | 47.1 | 47.1 | 36.7 | **28.8** | 28.8 |
+| light / pencil | 30 | 19.2 | 16.2 | **12.4** | 14.6 | 13.5 | 105.5 | 16.5 | 14.6 |
+| moderate / pencil (p10 severe, double image) | 10 | **49.4** | 56.9 | 76.1 | 56.9 (guard → cn) | 67.1 | 86.3 | 61.6 | 56.9 |
+| heavy / pencil (p10 defocus) | 10 | 52.9 | **38.8** | 110.2 | **38.8** (guard → cn) | 40.0 | 66.3 | 42.7 | 38.8 |
+| **all 20 blurred photos** | 209 | 32.1 | — | 31.6 | 26.2 | — | — | 19.9 | **19.2** |
+
+`BlurRemover` (blur/removers.py) routes each photo by its measured ink contrast: pen (≥ 0.25) → NAFNet, faint pencil → classical v2. The routing is 20/20 on our photos (pen 0.32–0.63, pencil 0.03–0.15), so its row is NAFNet on pen pages and L0 v2 on pencil pages; reproduce with `summarize_by_condition.py --severity blur/severity.csv --split-instrument --routed`.
 
 By shutter condition (`by_condition.csv`): motion mild 17.1 → v1 13.0 / v2 13.9 / **NAFNet 11.7**;
 motion severe 60.2 → v1 56.8 / v2 49.2 / **NAFNet 32.2**; defocus 23.0 → v1 28.6 / v2 18.8 / v2-flat 17.5 / NAFNet 17.7.
@@ -83,19 +86,22 @@ Reading:
 * **Pencil stays classical territory**: light pencil v1 12.4, heavy pencil contrast-only 38.8. The
   double-image photo (two-impulse kernel) is worse than the original under every method — open problem.
   Pencil moderate/heavy are one page / 10 lines each; read them as anecdotes.
-* Practical rule the data supports: route by ink — NAFNet for pen, classical v2 (with its guards) for
-  faint pencil. NAFNet inputs were normalised with whole-frame percentiles (no page mask), slightly
+* Practical rule the data supports, now implemented as `BlurRemover`: route by ink — NAFNet for pen,
+  classical v2 (with its guards) for faint pencil. Overall blurred-photo CER 32.1 → 19.2 %. NAFNet inputs were normalised with whole-frame percentiles (no page mask), slightly
   weaker than v2's box-based stretch; see `blur/learned/README.md`.
 
 ## Pipeline interface (`blur/removers.py`)
 
-Both branches implement the shared `ArtifactRemover` base class (`artifact_remover.py`):
+Three removers implement the shared `ArtifactRemover` base class (`artifact_remover.py`):
 
 ```python
-from blur.removers import ClassicBlurRemover, LearnedBlurRemover
+from blur.removers import BlurRemover, ClassicBlurRemover, LearnedBlurRemover
+clean = BlurRemover().filter(photo)          # DEFAULT: route by ink -> NAFNet for pen, classical v2 for pencil
 clean = ClassicBlurRemover().filter(photo)   # photo: uint8 RGB (4000, 3000, 3); back is ignored
 clean = LearnedBlurRemover().filter(photo)   # needs blur/learned/NAFNet + blur/learned/weights/nafnet_hw_best.pth
 ```
+
+`BlurRemover` falls back to the classical branch (and says so once) when the NAFNet weights are not installed.
 
 Output is the contrast-normalised grayscale page replicated to RGB (paper white, ink black) at the
 input size — the image the OCR numbers above were measured on. `remover.last_info` holds the

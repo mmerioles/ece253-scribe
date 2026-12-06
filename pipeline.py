@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from bleed.removers import ClassicBleedRemover, LearnedBleedRemover
-from blur.removers import ClassicBlurRemover   # LearnedBlurRemover needs the NAFNet clone + weights, see blur/learned/README.md
+from blur.removers import BlurRemover   # routes pen -> NAFNet, pencil -> classical; falls back to classical without the NAFNet weights (blur/learned/README.md)
 # from shadow.removers import ClassicShadowRemover   # add once it exists
 
 ROOT = Path(__file__).resolve().parent
@@ -24,7 +24,7 @@ def load(path: Path) -> np.ndarray:
 # Make each remover once; the constructor loads its weights/settings.
 classic_bleed = ClassicBleedRemover()
 learned_bleed = LearnedBleedRemover()
-classic_blur = ClassicBlurRemover()   # ~30-40 s per photo on CPU; its guards return the contrast-stretched page when there is no reliable blur kernel
+blur = BlurRemover()   # pen: NAFNet (~1 s GPU / ~1 min CPU); pencil or no weights: classical v2 (~30-40 s CPU)
 
 # Each pipeline is a list of removers, run left to right. Try any order.
 # The learned bleed remover outputs black-on-white text, so keep it last.
@@ -32,8 +32,8 @@ pipelines = {
     'classic_bleed': [classic_bleed],
     'learned_bleed': [learned_bleed],
     'classic_then_learned_bleed': [classic_bleed, learned_bleed],
-    # 'blur_then_classic_bleed': [classic_blur, classic_bleed],   # uncomment to try; blur output is grayscale so run bleed first if it needs colour
-    # 'shadow_blur_bleed': [shadow, classic_blur, classic_bleed],
+    # 'classic_bleed_then_blur': [classic_bleed, blur],   # uncomment to try; blur output is grayscale, so run colour-based steps first
+    # 'shadow_bleed_blur': [shadow, classic_bleed, blur],
 }
 
 front = load(ROOT / 'bleed/inputs/sheet04/front-01.jpg')
