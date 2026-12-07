@@ -1,54 +1,120 @@
 {
-  "bleed-blur": {
-    "input": {
-      "photos": 6,
-      "cer": 1.064601186552406
-    },
-    "de-bleed-learned_de-blur": {
-      "photos": 6,
-      "cer": 0.7277521423862887
-    },
-    "de-bleed_de-blur": {
-      "photos": 4,
-      "cer": 0.6706467661691542
-    },
-    "de-bleed_de-shadow_de-blur": {
-      "photos": 4,
-      "cer": 0.7711442786069652
-    },
-    "de-blur_de-bleed-learned": {
-      "photos": 6,
-      "cer": 1.2392880685563612
-    },
-    "de-blur_de-shadow": {
-      "photos": 6,
-      "cer": 0.8272907053394858
-    },
-    "de-shadow_de-blur": {
-      "photos": 6,
-      "cer": 0.7501647989452868
-    },
-    "de-shadow_de-blur_de-bleed-learned": {
-      "photos": 6,
-      "cer": 0.8075148319050758
+  "shadow-blur": {
+    "lines_captured": 100,
+    "lines_with_reference": 100,
+    "lines_common": 90,
+    "orders": {
+      "input": {
+        "lines": 100,
+        "cer": 0.20666013712047013,
+        "cer_common": 0.22580645161290322
+      },
+      "de-shadow_de-blur": {
+        "lines": 100,
+        "cer": 0.09598432908912831,
+        "cer_common": 0.10497539639147074
+      },
+      "de-blur_de-shadow": {
+        "lines": 90,
+        "cer": 0.25150355385456535,
+        "cer_common": 0.25150355385456535
+      },
+      "de-shadow_de-blur_de-bleed-learned": {
+        "lines": 100,
+        "cer": 0.786973555337904,
+        "cer_common": 0.7878622197922361
+      }
     }
   },
-  "shadow-blur": {
-    "input": {
-      "photos": 10,
-      "cer": 0.20666013712047013
-    },
-    "de-blur_de-shadow": {
-      "photos": 9,
-      "cer": 0.25150355385456535
-    },
-    "de-shadow_de-blur": {
-      "photos": 10,
-      "cer": 0.09598432908912831
-    },
-    "de-shadow_de-blur_de-bleed-learned": {
-      "photos": 10,
-      "cer": 0.786973555337904
+  "bleed-blur": {
+    "lines_captured": 100,
+    "lines_with_reference": 70,
+    "lines_common": 40,
+    "orders": {
+      "input": {
+        "lines": 70,
+        "cer": 1.159706546275395,
+        "cer_common": 1.328358208955224
+      },
+      "de-bleed_de-blur": {
+        "lines": 40,
+        "cer": 0.6925373134328359,
+        "cer_common": 0.6925373134328359
+      },
+      "de-bleed-learned_de-blur": {
+        "lines": 70,
+        "cer": 0.7212189616252822,
+        "cer_common": 0.6686567164179105
+      },
+      "de-blur_de-bleed-learned": {
+        "lines": 70,
+        "cer": 1.0411963882618511,
+        "cer_common": 1.0796019900497513
+      }
+    }
+  },
+  "bleed-shadow": {
+    "lines_captured": 100,
+    "lines_with_reference": 100,
+    "lines_common": 90,
+    "orders": {
+      "input": {
+        "lines": 100,
+        "cer": 0.8764176769651936,
+        "cer_common": 0.9191655801825294
+      },
+      "de-bleed_de-shadow": {
+        "lines": 90,
+        "cer": 0.5549760973489787,
+        "cer_common": 0.5549760973489787
+      },
+      "de-bleed-learned_de-shadow": {
+        "lines": 100,
+        "cer": 0.3195150567070786,
+        "cer_common": 0.30247718383311606
+      },
+      "de-shadow_de-bleed-learned": {
+        "lines": 100,
+        "cer": 0.3214704732107939,
+        "cer_common": 0.2898739678400695
+      }
+    }
+  },
+  "bleed-shadow-blur": {
+    "lines_captured": 100,
+    "lines_with_reference": 100,
+    "lines_common": 20,
+    "orders": {
+      "input": {
+        "lines": 100,
+        "cer": 0.9710598357450136,
+        "cer_common": 1.011764705882353
+      },
+      "de-bleed_de-shadow_de-blur": {
+        "lines": 90,
+        "cer": 0.8617992177314211,
+        "cer_common": 0.8568627450980392
+      },
+      "de-bleed-learned_de-shadow_de-blur": {
+        "lines": 60,
+        "cer": 0.6088082901554405,
+        "cer_common": 0.6705882352941176
+      },
+      "de-shadow_de-bleed-learned_de-blur": {
+        "lines": 100,
+        "cer": 0.8236214313648808,
+        "cer_common": 0.9588235294117647
+      },
+      "de-shadow_de-blur_de-bleed-learned": {
+        "lines": 100,
+        "cer": 0.8290965975752835,
+        "cer_common": 0.9294117647058824
+      },
+      "de-blur_de-shadow_de-bleed-learned": {
+        "lines": 60,
+        "cer": 0.7885375494071146,
+        "cer_common": 0.9627450980392157
+      }
     }
   }
 }

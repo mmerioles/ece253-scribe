@@ -1,13 +1,14 @@
-"""Multi-artifact pipeline: chain the artifact removers in different orders.
+"""Multi-artifact pipeline: chain the artifact removers in every order and method combination.
 
     uv run pipeline.py                          # every photo in multi/inputs/<set>/
     uv run pipeline.py multi/inputs/shadow-blur/IMG_5486.jpg
 
-Results are saved in multi/outputs/<set>/<pipeline name>/<photo name>.png.
+Results are saved in multi/outputs/<set>/<order>/<photo name>.png.
 A photo of the reverse side, if there is one, is named <photo name>-back.jpg.
 """
 import sys
 import time
+from itertools import permutations, product
 from pathlib import Path
 
 import cv2
@@ -16,10 +17,22 @@ from PIL import Image, ImageOps
 
 from artifact_remover import HEIGHT, WIDTH
 from bleed.removers import ClassicBleedRemover, LearnedBleedRemover
-from blur.removers import BlurRemover
+from blur.removers import ClassicBlurRemover, LearnedBlurRemover
 from shadow.removers import ClassicShadowRemover, LearnedShadowRemover
 
 ROOT = Path(__file__).resolve().parent
+
+
+class PretrainedShadowRemover(LearnedShadowRemover):
+    """BEDSR-Net with the authors' published weights, used when the fine-tuned ones are not installed."""
+
+    def __init__(self) -> None:
+        import run_bedsr
+        import torch
+        self.rb, self.mode = run_bedsr, 'ratio'
+        self.device = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')
+        run_bedsr.verify_files(run_bedsr.DEFAULT_BEDSR, pretrained=True)
+        self.benet, self.gen = run_bedsr.build_models(run_bedsr.DEFAULT_BEDSR, self.device, None)
 
 
 def load(path: Path) -> np.ndarray:
@@ -28,43 +41,52 @@ def load(path: Path) -> np.ndarray:
     return cv2.resize(image, (WIDTH, HEIGHT), interpolation=cv2.INTER_CUBIC)
 
 
-def make(name: str, remover_class):
-    """Make one remover (this loads its weights). Returns None if it cannot be set up."""
-    try:
-        remover = remover_class()
-        print(f'ready:   {name}')
-        return remover
-    except (Exception, SystemExit) as error:
-        print(f'MISSING: {name} ({str(error).splitlines()[0][:150]})')
-        return None
+def make(name: str, *remover_classes):
+    """Make one remover (this loads its weights), trying each class in turn. None if none can be set up."""
+    for remover_class in remover_classes:
+        try:
+            remover = remover_class()
+            print(f'ready:   {name} ({remover_class.__name__})')
+            return remover
+        except (Exception, SystemExit) as error:
+            print(f'MISSING: {name} ({remover_class.__name__}: {str(error).splitlines()[0][:120]})')
+    return None
 
 
-# Make each remover once.
+# Make each remover once: a classical and a learned method for each artifact.
 removers = {
-    'de-shadow': make('de-shadow', ClassicShadowRemover),
-    'de-shadow-learned': make('de-shadow-learned', LearnedShadowRemover),  # BEDSR-Net, needs its weights
-    'de-blur': make('de-blur', BlurRemover),                               # pen -> NAFNet, pencil -> classical
-    'de-bleed': make('de-bleed', ClassicBleedRemover),                     # needs the back photo
-    'de-bleed-learned': make('de-bleed-learned', LearnedBleedRemover),     # DE-GAN, needs its weights
+    'de-shadow-classical': make('de-shadow-classical', ClassicShadowRemover),
+    'de-shadow-learned': make('de-shadow-learned', LearnedShadowRemover, PretrainedShadowRemover),  # BEDSR-Net
+    'de-blur-classical': make('de-blur-classical', ClassicBlurRemover),
+    'de-blur-learned': make('de-blur-learned', LearnedBlurRemover),        # NAFNet
+    'de-bleed-classical': make('de-bleed-classical', ClassicBleedRemover),  # needs the back photo
+    'de-bleed-learned': make('de-bleed-learned', LearnedBleedRemover),      # DE-GAN
 }
-if removers['de-blur'] and removers['de-blur'].learned is None:
-    print('NOTE:    de-blur is running without NAFNet (classical only)')
 
-# Each pipeline is a list of removers, run left to right. Add or reorder freely.
-# Order notes:
-#   de-bleed first:        it needs the original colours and must line up with the back photo.
-#   de-shadow before de-blur: de-blur returns a grey page with the paper already set to white.
-#   de-bleed-learned last: it returns pure black-on-white text.
-pipelines = {
-    'de-shadow_de-blur': ['de-shadow', 'de-blur'],
-    'de-blur_de-shadow': ['de-blur', 'de-shadow'],
-    'de-shadow-learned_de-blur': ['de-shadow-learned', 'de-blur'],
-    'de-shadow_de-blur_de-bleed-learned': ['de-shadow', 'de-blur', 'de-bleed-learned'],
-    'de-blur_de-bleed-learned': ['de-blur', 'de-bleed-learned'],
-    'de-bleed-learned_de-blur': ['de-bleed-learned', 'de-blur'],
-    'de-bleed_de-blur': ['de-bleed', 'de-blur'],
-    'de-bleed_de-shadow_de-blur': ['de-bleed', 'de-shadow', 'de-blur'],
+# Which artifacts each set of photos has.
+artifacts = {
+    'shadow-blur': ['shadow', 'blur'],
+    'bleed-blur': ['bleed', 'blur'],
+    'bleed-shadow': ['bleed', 'shadow'],
+    'bleed-shadow-blur': ['bleed', 'shadow', 'blur'],
 }
+
+
+def all_orders(present: list[str]) -> list[str]:
+    """Every order of the needed modules with every classical/learned choice, as 'first_second_third'."""
+    names = []
+    for order in permutations(present):
+        for steps in product(*[[f'de-{a}-classical', f'de-{a}-learned'] for a in order]):
+            names.append('_'.join(steps))
+    return names
+
+
+orders = {name: all_orders(present) for name, present in artifacts.items()}
+
+
+def steps_of(order: str) -> list[str]:
+    """'de-shadow-classical_de-blur-learned' -> ['de-shadow-classical', 'de-blur-learned']."""
+    return order.split('_')
 
 
 def main() -> None:
@@ -76,21 +98,30 @@ def main() -> None:
         back_path = photo.with_name(photo.stem + '-back.jpg')
         back = load(back_path) if back_path.exists() else None
 
-        for name, steps in pipelines.items():
+        done = {}  # result (or error) of each step sequence already run on this photo, shared between orders
+        for name in orders.get(photo.parent.name, []):
+            steps = steps_of(name)
             if any(removers[step] is None for step in steps):
-                continue  # a remover in this pipeline is missing
-            if 'de-bleed' in steps and back is None:
+                continue  # a remover in this order is missing
+            if 'de-bleed-classical' in steps and back is None:
                 continue  # no back photo
             output = ROOT / 'multi/outputs' / photo.parent.name / name / f'{photo.stem}.png'
             if output.exists():
                 continue  # already done; delete the file to redo it
             start = time.time()
-            try:
-                image = front
-                for step in steps:
-                    image = removers[step].filter(image, back)
-            except Exception as error:
-                print(f'{photo.stem}  {name}: FAILED at {step} ({error})')
+            image = front
+            for i, step in enumerate(steps):
+                key = tuple(steps[:i + 1])
+                if key not in done:
+                    try:
+                        done[key] = removers[step].filter(image, back)
+                    except Exception as error:
+                        done[key] = error
+                image = done[key]
+                if isinstance(image, Exception):
+                    break
+            if isinstance(image, Exception):
+                print(f'{photo.stem}  {name}: FAILED at {step} ({str(image)[:80]})')
                 continue
             output.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray(image).save(output)

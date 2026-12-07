@@ -11,3 +11,6 @@ bleed/learned/weights/
 # learned blur branch: NAFNet clone and fine-tuned weights (download, see blur/learned/README.md)
 blur/learned/NAFNet/
 blur/learned/weights/
+
+# learned shadow branch: third-party BEDSR-Net code and weights
+shadow/third_party/
