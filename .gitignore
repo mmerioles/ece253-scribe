@@ -14,3 +14,4 @@ blur/learned/weights/
 
 # learned shadow branch: third-party BEDSR-Net code and weights
 shadow/third_party/
+shadow/learned/weights/

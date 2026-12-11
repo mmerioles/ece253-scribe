@@ -4,7 +4,8 @@
     uv run pipeline.py multi/inputs/shadow-blur/IMG_5486.jpg
 
 Results are saved in multi/outputs/<set>/<order>/<photo name>.png.
-A photo of the reverse side, if there is one, is named <photo name>-back.jpg.
+The reverse side for the classical de-bleed is bleed/inputs/sheetNN/back.jpg of the sheet with the
+same text as <photo name>.txt; without a match, <photo name>-back.jpg next to the photo is used.
 """
 import sys
 import time
@@ -39,6 +40,20 @@ def load(path: Path) -> np.ndarray:
     """Photo as a uint8 RGB array, resized to (HEIGHT, WIDTH, 3)."""
     image = np.array(ImageOps.exif_transpose(Image.open(path)).convert('RGB'))
     return cv2.resize(image, (WIDTH, HEIGHT), interpolation=cv2.INTER_CUBIC)
+
+
+def back_of(photo: Path) -> np.ndarray | None:
+    """Reverse side of a photo's sheet, or None.
+
+    The multi-artifact photos are of the same ten sheets as bleed/inputs, so the clean back photo
+    of the sheet with the same text is used. Otherwise the back photo taken with the photo."""
+    text = photo.with_suffix('.txt')
+    if text.exists():
+        for truth in sorted((ROOT / 'bleed/inputs').glob('sheet*/truth.txt')):
+            if truth.read_text().split() == text.read_text().split() and (truth.parent / 'back.jpg').exists():
+                return load(truth.parent / 'back.jpg')
+    own = photo.with_name(photo.stem + '-back.jpg')
+    return load(own) if own.exists() else None
 
 
 def make(name: str, *remover_classes):
@@ -95,8 +110,7 @@ def main() -> None:
 
     for photo in photos:
         front = load(photo)
-        back_path = photo.with_name(photo.stem + '-back.jpg')
-        back = load(back_path) if back_path.exists() else None
+        back = back_of(photo)
 
         done = {}  # result (or error) of each step sequence already run on this photo, shared between orders
         for name in orders.get(photo.parent.name, []):

@@ -129,7 +129,7 @@ def tile(image: np.ndarray, title: str, rate: float | None, size=(420, 400)) -> 
 
 def draw_steps(ocr, summary: dict) -> None:
     """One figure per set, on the photo that improved most: each row is an order, each tile a step with its error rate."""
-    from pipeline import load, removers, steps_of
+    from pipeline import back_of, load, removers, steps_of
 
     for folder, result in summary.items():
         ranked = sorted((o for o in result['orders'] if o != 'input'), key=lambda o: result['orders'][o]['cer'])
@@ -142,8 +142,7 @@ def draw_steps(ocr, summary: dict) -> None:
         photo = ROOT / 'multi/inputs' / folder / f'{stem}.jpg'
         refs, boxes = read_inputs(photo)
         front = load(photo)
-        back_path = photo.with_name(photo.stem + '-back.jpg')
-        back = load(back_path) if back_path.exists() else None
+        back = back_of(photo)
         first = tile(front, 'input', error(refs, read(front, refs, boxes, ocr)))
         rows, done = [], {}
         for order in map(steps_of, chosen):
