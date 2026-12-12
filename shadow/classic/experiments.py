@@ -1,19 +1,19 @@
-"""Experiment driver for the classical shadow branch: every number in shadow/REPORT.md.
+"""Experiment driver for the classical shadow branch: the classical numbers in the final report.
 
     uv run --group shadow shadow/classic/experiments.py STAGE
+      baseline  raw-photo and scan OCR from `uv run main.py shadow` -> results/baseline_lines.csv
       labels    ground-truth warp cache, exposure maps, photo/line labels, stroke-width check
       sweep     every configuration on every photo -> results/sweep.csv
-      seamgate  Mod-2 seam check on dev sheets 07/08
       select    5-fold sheet-level CV choices -> results/selected_params.json
       restore   held-out outputs per condition -> outputs/restored/, results/image_metrics.csv
-      ocr       TrOCR with oracle boxes (no-harm check) and end to end
+      ocr       TrOCR with oracle boxes and end to end
       synth     synthetic shadows with known truth: PSNR/SSIM
       stats     paired sheet-level tests -> results/stats.json, condition_summary.csv
-      kgrid --step restore|ocr|select|e2e       follow-up: Mod-1 k chosen by OCR
-      synthocr [--step restore|ocr|select]      follow-up: TrOCR on the synthetic shadows
 
 Folds keep a sheet's three photos together: F1 {01,06} F2 {02,07} F3 {03,08} F4 {04,09} F5 {05,10}.
 Each fold's parameters are chosen on the other 8 sheets, so every reported number is held out.
+The sweep, restore and OCR stages also compute a few control conditions (global gain, closing division,
+Bako with the CV-chosen b, Mod 2 without the matte); they share the same pass and stay in the saved files.
 SHADOW_RESULTS / SHADOW_OUT redirect the results and outputs folders (e.g. to re-run and compare).
 """
 import argparse
@@ -24,7 +24,6 @@ import os
 import re
 import sys
 import time
-from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -596,18 +595,25 @@ def cmd_synth(_):
     print(f"synth: {len(items)} images in {time.time() - t:.0f} s")
 
 
-def baseline_raw_lines():
-    """Oracle-box OCR of the raw photos and the scans, reused from the baseline `main.py shadow` run."""
+def cmd_baseline(_):
+    """Raw-photo and scan predictions of the baseline `uv run main.py shadow` run, saved so stats needs no TrOCR."""
     rows = []
     files = [(ph["name"], ph["sheet_id"], "raw", BASELINE / ph["sheet"] / ph["path"].parent.name / ph["name"])
              for ph in ev.photos()]
     files += [(f"sheet{sh:02d}_scan", sh, "scan", BASELINE / f"sheet{sh:02d}" / "perfect") for sh in range(1, 11)]
     for photo, sheet, cond, folder in files:
         with open(folder / "comparison.csv") as f:
-            for r in csv.DictReader(f):
-                rows.append(dict(track="oracle", cond=cond, photo=photo, sheet=sheet, line=int(r["line"]),
-                                 **line_scores(r["reference"], r["prediction"])))
-    return rows
+            rows += [dict(cond=cond, photo=photo, sheet=sheet, line=int(r["line"]), reference=r["reference"],
+                          prediction=r["prediction"]) for r in csv.DictReader(f)]
+    write_csv(RESULTS / "baseline_lines.csv", rows)
+    print(f"baseline: {len(rows)} lines -> {RESULTS / 'baseline_lines.csv'}")
+
+
+def baseline_raw_lines():
+    """Oracle-box OCR of the raw photos and the scans (baseline run, saved by the baseline stage)."""
+    with open(RESULTS / "baseline_lines.csv") as f:
+        return [dict(track="oracle", cond=r["cond"], photo=r["photo"], sheet=int(r["sheet"]), line=int(r["line"]),
+                     **line_scores(r["reference"], r["prediction"])) for r in csv.DictReader(f)]
 
 
 def pooled(rows, unit="char"):
@@ -718,354 +724,15 @@ def cmd_stats(_):
         print(f"{k:48s} mean {s['mean']:+.4f}  95% CI [{s['lo']:+.4f}, {s['hi']:+.4f}]  p {s['p']:.3f}")
 
 
-def _seam_one(args):
-    ph, k = args
-    rgb, _ = ds.load_rgb(ph["path"])
-    masks = ev.photo_masks(ph, rgb)
-    page = masks["omega"]
-    w, _ = ds.stroke_width(rgb, page)
-    base = ds.bako(rgb, page, ds.block_from_width(w, k))
-    rr = ds.region_refine(rgb, page, base, w, matte=True)
-    o1 = ds.apply_gain(rgb, base["paper"], base["g"], page)
-    o2 = ds.apply_gain(rgb, rr["paper"], base["g"], page)
-    s1, s2 = ev.shading_metrics(o1, masks), ev.shading_metrics(o2, masks)
-    # output paper level against the signed distance to Mod 2's own mask
-    M = rr["M"]
-    dM = np.where(M, -ndi.distance_transform_edt(M), ndi.distance_transform_edt(~M))[::2, ::2]
-    paper = masks["paper"][::2, ::2]
-    h = rr["h"]
-    edges = np.arange(-2 * h, 2 * h + 10, 10)
-    centre = 0.5 * (edges[:-1] + edges[1:])
-    prof = {}
-    for name, o in (("m1", o1), ("m12", o2)):
-        Y = ds.luma(o)[::2, ::2]
-        p = []
-        for a, b in zip(edges[:-1], edges[1:]):
-            m = paper & (dM >= a) & (dM < b)
-            p.append(np.median(Y[m]) if m.sum() > 50 else np.nan)
-        prof[name] = np.array(p)
-    sel = (np.abs(centre[1:]) >= h / 2) & (np.abs(centre[1:]) <= 2 * h)
-
-    def max_step(v):
-        st = np.abs(np.diff(v))
-        return float(np.nanmax(st[sel])) if np.isfinite(st[sel]).any() else np.nan
-
-    return dict(photo=ph["name"], k=k, b=base["b"], delta=rr["delta"], h=h, H_m1=s1["H"], H_m12=s2["H"],
-                Hlit_m1=s1["H_lit"], Hlit_m12=s2["H_lit"], Hsh_m1=s1["H_shadow"], Hsh_m12=s2["H_shadow"],
-                step_m1=max_step(prof["m1"] / np.nanmedian(prof["m1"])),
-                step_m12=max_step(prof["m12"] / np.nanmedian(prof["m12"])),
-                new_step=max_step(prof["m12"] / prof["m1"]))   # a step that Mod 2 adds shows up in the ratio
-
-
-def cmd_seamgate(args):
-    k = float(args.k or ds.K_STAR)
-    phs = [p for p in ev.photos() if p["sheet_id"] in DEV_SHEETS]
-    rows = pool(_seam_one, [(p, k) for p in phs])
-    write_csv(RESULTS / "seam_gate.csv", rows)
-    ok_i = sum(r["H_m12"] <= r["H_m1"] + 1e-9 for r in rows if np.isfinite(r["H_m1"]))
-    for r in rows:
-        print(f"{r['photo']}: delta {r['delta']:.2f} h {r['h']:.0f}  H m1 {r['H_m1']:.4f} -> m12 {r['H_m12']:.4f}  "
-              f"max band step m1 {r['step_m1']:.3%} m12 {r['step_m12']:.3%}, new step (m12/m1) {r['new_step']:.3%}")
-    print(f"gate (i) H(M1+M2) <= H(M1) on {ok_i}/{len(rows)} (need >= 5); "
-          f"(ii) max new step introduced by Mod 2 {max(r['new_step'] for r in rows):.2%} (need <= 1%)")
-
-
-# Follow-up: Mod-1 k on a fine grid (1.0-2.0), chosen by OCR CER, with and without Mod 2. Different k often
-# give the same block b for a photo, so each (photo, b) is restored and read once. Mod 2 keeps its gate.
-KG_GRID = tuple(round(1.0 + 0.1 * i, 1) for i in range(11))
-KG = OUT / "kgrid"
-
-
-def kg_cond(kind, b):
-    return f"{kind}_b{int(b)}"
-
-
-def _kgrid_restore_one(args):
-    ph, delta_thr = args
-    rgb, icc = ds.load_rgb(ph["path"])
-    page = ev.photo_masks(ph, rgb)["omega"]
-    w, _ = ds.stroke_width(rgb, page)
-    inner = ndi.distance_transform_edt(page[::4, ::4]) > 15     # 60 px inside the page border
-    rows = []
-    for b in sorted({ds.block_from_width(w, k) for k in KG_GRID}):
-        t0 = time.time()
-        base = ds.bako(rgb, page, b)
-        ds.save_rgb(KG / "restored" / kg_cond("m1", b) / f"{ph['name']}.png",
-                    ds.apply_gain(rgb, base["paper"], base["g"], page), icc)
-        rr = ds.region_refine(rgb, page, base, w, matte=True)
-        gated = ds.mod2_applies(rr["delta"], rr["shadow_frac"], delta_thr)
-        if gated:
-            ds.save_rgb(KG / "restored" / kg_cond("m12", b) / f"{ph['name']}.png",
-                        ds.apply_gain(rgb, rr["paper"], base["g"], page), icc)
-        d = np.abs(ds.luma(rr["paper"][::4, ::4]) - ds.luma(base["paper"][::4, ::4]))[inner]
-        rows.append(dict(photo=ph["name"], sheet=ph["sheet_id"], fold=fold_of(ph["sheet_id"]), w=w, b=b,
-                         ks=" ".join(str(k) for k in KG_GRID if ds.block_from_width(w, k) == b),
-                         delta=rr["delta"], shadow_frac=rr["shadow_frac"], gated=gated,
-                         map_diff_mean=float(d.mean()), map_diff_p99=float(np.percentile(d, 99)),
-                         seconds=time.time() - t0))
-    return rows
-
-
 def oracle_rows(results, **extra):
     return [dict(track="oracle", cond=r["cond"], photo=r["photo"], sheet=r["sheet"], line=i, **extra,
                  **line_scores(ref, pred)) for r in results for i, (ref, pred) in enumerate(zip(r["refs"], r["preds"]), 1)]
 
 
-def cmd_kgrid(args):
-    sel = selected()
-    phs = {p["name"]: p for p in ev.photos()}
-
-    if args.step == "restore":
-        t = time.time()
-        items = [(ph, sel[fold_of(ph["sheet_id"])]["delta_star"]) for ph in phs.values()]
-        rows = [r for rr in pool(_kgrid_restore_one, items) for r in rr]
-        write_csv(RESULTS / "kgrid_images.csv", rows)
-        print(f"kgrid restore: {len(rows)} (photo, b) pairs, {sum(r['gated'] for r in rows)} with Mod 2, "
-              f"in {time.time() - t:.0f} s")
-        return
-
-    imgs = read_csv(RESULTS / "kgrid_images.csv")
-    kb = {(r["photo"], float(k)): int(r["b"]) for r in imgs for k in str(r["ks"]).split()}
-    gated = {(r["photo"], int(r["b"])): str(r["gated"]) == "True" for r in imgs}
-    sheet = {r["photo"]: int(r["sheet"]) for r in imgs}
-    photos = sorted(sheet)
-
-    def cond_for(variant, photo, k):
-        b = kb[(photo, float(k))]
-        return kg_cond("m12" if variant == "m12" and gated[(photo, b)] else "m1", b)
-
-    if args.step == "ocr":
-        jobs = []
-        for r in imgs:
-            for kind in (("m1", "m12") if str(r["gated"]) == "True" else ("m1",)):
-                c = kg_cond(kind, r["b"])
-                jobs.append(dict(kind="oracle", cond=c, photo=r["photo"], sheet=int(r["sheet"]),
-                                 image=str(KG / "restored" / c / f"{r['photo']}.png"),
-                                 refs_from=str(phs[r["photo"]]["path"]), boxes=None,
-                                 out=str(KG / "ocr" / c / r["photo"])))
-        t = time.time()
-        write_csv(RESULTS / "kgrid_ocr_lines.csv", oracle_rows(run_ocr(jobs)))
-        print(f"kgrid OCR: {len(jobs)} images in {time.time() - t:.0f} s")
-        return
-
-    by = defaultdict(list)
-    for r in read_csv(RESULTS / "kgrid_ocr_lines.csv"):
-        by[(r["cond"], r["photo"])].append(r)
-
-    def rows_for(variant, k, ps):
-        return [r for p in ps for r in by[(cond_for(variant, p, k), p)]]
-
-    if args.step == "select":
-        base = baseline_raw_lines() + read_csv(RESULTS / "ocr_lines.csv")
-        curve = []
-        for k in KG_GRID:
-            row = dict(k=k, mean_b=float(np.mean([kb[(p, k)] for p in photos])),
-                       n_mod2=sum(gated[(p, kb[(p, k)])] for p in photos))
-            for v in ("m1", "m12"):
-                rs = rows_for(v, k, photos)
-                row[f"{v}_CER"], row[f"{v}_WER"], row[f"{v}_lines"] = pooled(rs), pooled(rs, "word"), len(rs)
-            curve.append(row)
-        write_csv(RESULTS / "kgrid_curve.csv", curve)
-        choice, held = {}, {"m1": [], "m12": []}
-        for f, test_sheets in FOLDS.items():
-            train = [p for p in photos if sheet[p] not in test_sheets]
-            test = [p for p in photos if sheet[p] in test_sheets]
-            for v in ("m1", "m12"):
-                cer = {k: pooled(rows_for(v, k, train)) for k in KG_GRID}
-                best = min(KG_GRID, key=lambda k: (round(cer[k], 9), abs(k - ds.K_STAR)))   # ties -> nearest 1.5
-                choice[f"{f}_{v}"] = dict(k=best, train_CER=cer[best])
-                held[v] += rows_for(v, best, test)
-
-        ref = {c: [r for r in base if r["cond"] == c] for c in ("raw", "bako21", "m1", "m12", "scan")}
-        out = dict(choice=choice, held_out={}, comparisons={})
-        for name, rows in (("kgrid_m1", held["m1"]), ("kgrid_m12", held["m12"]), ("bako21", ref["bako21"]),
-                           ("m1_k1.5", ref["m1"]), ("m12_k1.5", ref["m12"]), ("raw", ref["raw"]),
-                           ("scan", ref["scan"])):
-            out["held_out"][name] = dict(CER=pooled(rows), WER=pooled(rows, "word"), lines=len(rows),
-                                         char_edits=sum(float(r["char_edits"]) for r in rows))
-        for a, b in (("kgrid_m1", "bako21"), ("kgrid_m12", "bako21"), ("kgrid_m12", "kgrid_m1"),
-                     ("kgrid_m1", "raw"), ("kgrid_m12", "raw")):
-            ra = held[a[6:]] if a.startswith("kgrid") else ref[a]
-            rb = held[b[6:]] if b.startswith("kgrid") else ref[b]
-            out["comparisons"][f"{a} - {b}"] = ev.paired_stats(per_sheet(ra, pooled) - per_sheet(rb, pooled))
-        (RESULTS / "kgrid_selected.json").write_text(json.dumps(out, indent=2))
-        for r in curve:
-            print(f"k {r['k']:.1f}  mean b {r['mean_b']:4.1f}  Mod1 CER {r['m1_CER']:.3%}  "
-                  f"Mod1+2 CER {r['m12_CER']:.3%}  (Mod 2 on {r['n_mod2']} photos)")
-        print(json.dumps({k: v["k"] for k, v in choice.items()}))
-        for k, v in out["held_out"].items():
-            print(f"held-out {k:10s} CER {v['CER']:.3%}  WER {v['WER']:.3%}  edits {v['char_edits']:.0f}")
-        for k, v in out["comparisons"].items():
-            print(f"{k:24s} mean {v['mean']:+.4%}  CI [{v['lo']:+.4%}, {v['hi']:+.4%}]  p {v['p']:.3f}")
-        return
-
-    if args.step == "e2e":
-        res = json.loads((RESULTS / "kgrid_selected.json").read_text())
-        items = []
-        for v in ("m1", "m12"):
-            for p in photos:
-                c = cond_for(v, p, res["choice"][f"{fold_of(sheet[p])}_{v}"]["k"])
-                items.append((f"kgrid_{v}", phs[p], tuple(sel[fold_of(sheet[p])]["sauvola"]),
-                              str(KG / "restored" / c / f"{p}.png")))
-        segs = pool(segment_job, items, threads=1)
-        jobs = [dict(kind="e2e", cond=c, photo=ph["name"], sheet=ph["sheet_id"], image=img,
-                     refs_from=str(ph["path"]), boxes=boxes, out=str(KG / "ocr_e2e" / c / ph["name"]))
-                for (c, ph, _, img), (_, boxes) in zip(items, segs)]
-        t = time.time()
-        pages = [dict(track="e2e", cond=r["cond"], photo=r["photo"], sheet=r["sheet"], **page_row(r["refs"], r["preds"]))
-                 for r in run_ocr(jobs)]
-        write_csv(RESULTS / "kgrid_e2e_pages.csv", pages)
-        allp = pages + [r for r in read_csv(RESULTS / "ocr_pages_e2e.csv") if r["cond"] in ("raw", "bako21", "m1", "m12")]
-        for c in ("raw", "bako21", "m1", "m12", "kgrid_m1", "kgrid_m12"):
-            rs = [r for r in allp if r["cond"] == c]
-            print(f"E2E {c:10s} CER {pooled(rs):.3%}  WER {pooled(rs, 'word'):.3%}  pages {len(rs)}")
-        for a, b in (("kgrid_m1", "bako21"), ("kgrid_m12", "bako21"), ("kgrid_m12", "raw")):
-            s = ev.paired_stats(per_sheet([r for r in allp if r["cond"] == a], pooled)
-                                - per_sheet([r for r in allp if r["cond"] == b], pooled))
-            print(f"E2E {a} - {b}: mean {s['mean']:+.4%}  CI [{s['lo']:+.4%}, {s['hi']:+.4%}]  p {s['p']:.3f}")
-        print(f"kgrid e2e: {len(jobs)} pages in {time.time() - t:.0f} s")
-
-
-# Follow-up: the synthetic shadows through TrOCR. On real photos Bako already reads close to the scan, so OCR
-# can't show Mod 2; on hard synthetic edges Mod 2 changes the image a lot (+4 dB). Same images and parameters as synth.
-SO = OUT / "synthocr"
-SO_CONDS = ("raw", "closediv", "bako21", "m1", "m12")
-
-
-def _synthocr_restore_one(args):
-    from PIL import Image
-    sheet, sp, sel = args
-    C, O, m, shade = synth_pair(sheet, sp)
-    H, W = m.shape
-    corners = [[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]]
-    page = ds.page_mask((H, W), corners)
-    w, _ = ds.stroke_width(O, page)
-    b1 = ds.block_from_width(w, sel["k_star"])
-    bases = {b: ds.bako(O, page, b) for b in {21, b1}}
-    base = bases[b1]
-    rr = ds.region_refine(O, page, base, w, matte=True)
-    gated = ds.mod2_applies(rr["delta"], rr["shadow_frac"], sel["delta_star"])
-    outs = dict(raw=O,
-                closediv=ds.restore(O, corners, "closediv", w=w, close_mult=sel["close_mult"])[0],
-                bako21=ds.apply_gain(O, bases[21]["paper"], bases[21]["g"], page),
-                m1=ds.apply_gain(O, base["paper"], base["g"], page))
-    if gated:
-        outs["m12"] = ds.apply_gain(O, rr["paper"], base["g"], page)
-    if sp == SIGMA_P[0]:
-        outs["clean"] = C                    # the same clean page for every sigma_p
-    name = f"sheet{sheet:02d}_sp{sp}"
-    for c, out in outs.items():
-        d = SO / "restored" / c
-        d.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(ev.to_uint8(out)).save(d / f"{f'sheet{sheet:02d}' if c == 'clean' else name}.png")
-    # true shadow occupancy (inverting the shading model) inside each reference line box
-    xx = np.arange(W, dtype=np.float32)[None, :]
-    S = (1 - shade[..., 0] / (0.6 * (0.85 + 0.15 * xx / (W - 1)))) / (1 - SHADOW_A[0])
-    cats = []
-    for l, t, r, b in json.loads((SHADOW / "inputs" / f"sheet{sheet:02d}" / "perfect.boxes.json").read_text()):
-        f = float((S[int(t * H):int(b * H), int(l * W):int(r * W)] > 0.5).mean())
-        cats.append("lit" if f < 0.02 else "shadow" if f > 0.98 else "partial")
-    return dict(sheet=sheet, sigma_p=sp, name=name, w=round(w, 2), b_m1=b1, delta=round(rr["delta"], 3),
-                gated=gated, line_cats=" ".join(cats))
-
-
-def cmd_synthocr(args):
-    sel = selected()
-    steps = [args.step] if args.step else ["restore", "ocr", "select"]
-
-    if "restore" in steps:
-        t = time.time()
-        rows = pool(_synthocr_restore_one, [(sh, sp, sel[fold_of(sh)]) for sh in range(1, 11) for sp in SIGMA_P])
-        write_csv(RESULTS / "synthocr_images.csv", rows)
-        print(f"synthocr restore: {len(rows)} images ({sum(r['gated'] for r in rows)} with Mod 2) "
-              f"in {time.time() - t:.0f} s")
-
-    imgs = read_csv(RESULTS / "synthocr_images.csv")
-    if "ocr" in steps:
-        scan = {sh: str(SHADOW / "inputs" / f"sheet{sh:02d}" / "perfect.png") for sh in range(1, 11)}
-        jobs = [dict(kind="oracle", cond="clean", photo=f"sheet{sh:02d}", sheet=sh, sigma_p=0,
-                     image=str(SO / "restored" / "clean" / f"sheet{sh:02d}.png"), refs_from=scan[sh], boxes=None,
-                     out=str(SO / "ocr" / "clean" / f"sheet{sh:02d}")) for sh in range(1, 11)]
-        for r in imgs:
-            for c in SO_CONDS:
-                if c == "m12" and r["gated"] != "True":
-                    continue                 # not gated: the Mod 1+2 output is the Mod-1 output
-                jobs.append(dict(kind="oracle", cond=c, photo=r["name"], sheet=int(r["sheet"]),
-                                 sigma_p=int(r["sigma_p"]), image=str(SO / "restored" / c / f"{r['name']}.png"),
-                                 refs_from=scan[int(r["sheet"])], boxes=None, out=str(SO / "ocr" / c / r["name"])))
-        t = time.time()
-        gated = {r["name"]: r["gated"] == "True" for r in imgs}
-        rows = []
-        for r in run_ocr(jobs):
-            conds = [r["cond"]] + (["m12"] if r["cond"] == "m1" and not gated[r["photo"]] else [])
-            for i, (ref, pred) in enumerate(zip(r["refs"], r["preds"]), 1):
-                scores = line_scores(ref, pred)
-                rows += [dict(cond=c, photo=r["photo"], sheet=r["sheet"], sigma_p=r["sigma_p"], line=i, **scores)
-                         for c in conds]
-        write_csv(RESULTS / "synthocr_lines.csv", rows)
-        print(f"synthocr OCR: {len(jobs)} images in {time.time() - t:.0f} s")
-
-    if "select" in steps:
-        rows = read_csv(RESULTS / "synthocr_lines.csv")
-        cat = {(r["name"], i): c for r in imgs for i, c in enumerate(r["line_cats"].split(), 1)}
-        for r in rows:
-            r["category"] = "clean" if r["cond"] == "clean" else cat[(r["photo"], int(r["line"]))]
-        clean = [r for r in rows if r["cond"] == "clean"]
-        print(f"clean synthetic page   CER {pooled(clean):.3%}  WER {pooled(clean, 'word'):.3%}")
-        summary = dict(clean=dict(cer=pooled(clean), wer=pooled(clean, "word"),
-                                  edits=sum(int(r["char_edits"]) for r in clean)), by_sigma={}, tests={})
-        for sp in [str(s) for s in SIGMA_P] + ["all"]:
-            sub = [r for r in rows if r["cond"] != "clean" and (sp == "all" or int(r["sigma_p"]) == int(sp))]
-            part = [r for r in sub if r["category"] == "partial"]
-            summary["by_sigma"][sp] = {}
-            line = []
-            for c in SO_CONDS:
-                rc = [r for r in sub if r["cond"] == c]
-                pc = [r for r in part if r["cond"] == c]
-                summary["by_sigma"][sp][c] = dict(cer=pooled(rc), wer=pooled(rc, "word"),
-                                                  edits=sum(int(r["char_edits"]) for r in rc),
-                                                  cer_partial=pooled(pc), n_partial=len(pc))
-                line.append(f"{c} {pooled(rc):.2%} ({sum(int(r['char_edits']) for r in rc)})")
-            print(f"sigma_p {sp:>3s}: " + "  ".join(line) + f"   [partial lines: {len(part) // len(SO_CONDS)}]")
-            for a, b in (("m12", "bako21"), ("m12", "m1"), ("m1", "bako21"), ("bako21", "raw"), ("m12", "closediv")):
-                s = ev.paired_stats(per_sheet([r for r in sub if r["cond"] == a], pooled)
-                                    - per_sheet([r for r in sub if r["cond"] == b], pooled))
-                summary["tests"][f"{sp}:{a}-{b}"] = s
-                if a == "m12" or sp == "all":
-                    print(f"    {a} - {b}: mean {s['mean']:+.3%}  CI [{s['lo']:+.3%}, {s['hi']:+.3%}]  p {s['p']:.3f}")
-        # lines that Mod 1+2 and Bako-21 read differently, biggest Mod 1+2 gain first
-        by = defaultdict(dict)
-        for r in rows:
-            if r["cond"] != "clean":
-                by[(r["photo"], int(r["line"]))][r["cond"]] = r
-        diff = []
-        for (ph, ln), d in by.items():
-            if d["m12"]["pred"] != d["bako21"]["pred"]:
-                diff.append(dict(photo=ph, line=ln, sigma_p=d["m12"]["sigma_p"], category=d["m12"]["category"],
-                                 ref=d["m12"]["ref"], raw=d["raw"]["pred"], bako21=d["bako21"]["pred"],
-                                 m1=d["m1"]["pred"], m12=d["m12"]["pred"],
-                                 raw_edits=int(d["raw"]["char_edits"]), bako21_edits=int(d["bako21"]["char_edits"]),
-                                 m1_edits=int(d["m1"]["char_edits"]), m12_edits=int(d["m12"]["char_edits"]),
-                                 gain=int(d["bako21"]["char_edits"]) - int(d["m12"]["char_edits"])))
-        diff.sort(key=lambda r: (-r["gain"], int(r["sigma_p"])))
-        write_csv(RESULTS / "synthocr_diff_lines.csv", diff)
-        summary["n_lines_differ"] = len(diff)
-        summary["n_better"] = sum(r["gain"] > 0 for r in diff)
-        summary["n_worse"] = sum(r["gain"] < 0 for r in diff)
-        (RESULTS / "synthocr_summary.json").write_text(json.dumps(summary, indent=1, default=float))
-        print(f"Mod 1+2 vs Bako-21: {len(diff)} lines read differently; Mod 1+2 better on {summary['n_better']}, "
-              f"worse on {summary['n_worse']}")
-        for r in diff[:8]:
-            print(f"  {r['photo']} line {r['line']} ({r['category']}): ref {r['ref']!r} | bako21 {r['bako21']!r} "
-                  f"({r['bako21_edits']}) | m12 {r['m12']!r} ({r['m12_edits']})")
-
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["labels", "sweep", "seamgate", "select", "restore", "ocr", "synth", "stats",
-                                      "kgrid", "synthocr"])
-    ap.add_argument("--step", choices=["restore", "ocr", "select", "e2e"], help="kgrid / synthocr sub-step")
-    ap.add_argument("--k", type=float, help="Mod-1 k for the seam gate")
+    ap.add_argument("stage", choices=["baseline", "labels", "sweep", "select", "restore", "ocr", "synth", "stats"])
     ap.add_argument("--merge", action="store_true", help="ocr: re-run only --conditions and merge into the results")
     ap.add_argument("--conditions", nargs="*")
     ap.add_argument("--track", choices=["oracle", "e2e", "all"], default="all")

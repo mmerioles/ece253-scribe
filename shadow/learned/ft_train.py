@@ -1,4 +1,4 @@
-"""Fine-tune BEDSR-Net on synthetic shadows over handwriting fonts plus real Jung pairs (FINETUNE_PLAN.md).
+"""Fine-tune BEDSR-Net on synthetic shadows over handwriting fonts plus real Jung pairs.
 
 Starts from the pretrained Jung weights (hash-checked, weights_only loads); the repo's own training scripts
 are never run.

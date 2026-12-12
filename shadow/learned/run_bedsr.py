@@ -11,6 +11,7 @@ attention, SR-Net on cat[photo, attention, colour] -> output resized back to the
 Works in the repo (shadow/learned/) or in a flat cluster folder next to inputs/, third_party/, outputs/:
     python -I run_bedsr.py --selftest --name selftest_v1    # synthetic page only
     python -I run_bedsr.py --name v1 [--size 2048x1536] [--weights DIR --tag ft1 --mode ratio]
+    python -I run_bedsr.py --name kligler --inputs DIR --pattern '.*\.jpg' --size long2048   # another dataset
 """
 from __future__ import annotations
 
@@ -151,15 +152,30 @@ def benet_colour_and_cam(benet, x):
 def parse_size(s):
     if s == "full":
         return "full"
+    if s.startswith("long"):
+        n = int(s[4:])
+        if n % 256:
+            raise argparse.ArgumentTypeError(f"--size {s}: the long side must be a multiple of 256")
+        return ("long", n)
     h, w = (int(v) for v in s.lower().split("x"))
     if h % 256 or w % 256:
         raise argparse.ArgumentTypeError(f"--size {s}: H and W must be multiples of 256")
     return (h, w)
 
 
+def net_size(size, shape):
+    """("long", n): the image's long side goes to n and the short side to the nearest multiple of 256,
+    so landscape and portrait pages keep their shape. Other sizes are used as given."""
+    if size == "full" or size[0] != "long":
+        return size
+    n, (H, W) = size[1], shape[:2]
+    short = max(256, round(min(H, W) * n / max(H, W) / 256) * 256)
+    return (n, short) if H >= W else (short, n)
+
+
 def variant_name(size, tag=None, mode="direct"):
     base = "bedsr" + (f"_{tag}" if tag else "")
-    s = "full" if size == "full" else f"{size[0]}x{size[1]}"
+    s = "full" if size == "full" else f"long{size[1]}" if size[0] == "long" else f"{size[0]}x{size[1]}"
     return f"{base}_{s}" + ("_ratio" if mode == "ratio" and size != "full" else "")
 
 
@@ -223,8 +239,8 @@ def run_one(benet, gen, rgb_u8, size, device, antialias, mode="direct"):
     }
 
 
-def find_photos(inputs, only=None, limit=None):
-    photos = sorted(p for p in inputs.rglob("*.png") if PHOTO_RE.fullmatch(p.name))
+def find_photos(inputs, only=None, limit=None, pattern=PHOTO_RE):
+    photos = sorted(p for p in inputs.rglob("*") if pattern.fullmatch(p.name))
     names = [p.name for p in photos]
     dups = sorted({n for n in names if names.count(n) > 1})
     if dups:
@@ -297,7 +313,7 @@ def selftest(benet, gen, sizes, device, args, out):
     save_png(out / "selftest_input.png", page)
     for size in sizes + [(256, 256)]:
         t0 = time.time()
-        r = run_one(benet, gen, page, size, device, args.antialias, args.mode)
+        r = run_one(benet, gen, page, net_size(size, page.shape), device, args.antialias, args.mode)
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         y = r["photo"]
@@ -316,8 +332,10 @@ def main():
     ap.add_argument("--bedsr", type=Path, default=DEFAULT_BEDSR)
     ap.add_argument("--name", help="run name: output goes to outputs/bedsr/<name> (default: a timestamp)")
     ap.add_argument("--out", type=Path, help="explicit output folder (overrides --name)")
-    ap.add_argument("--size", action="append", type=parse_size, help="1024x768 | full | HxW; repeatable")
+    ap.add_argument("--size", action="append", type=parse_size,
+                    help="1024x768 | full | HxW | longN (long side N, aspect kept); repeatable")
     ap.add_argument("--only", help="comma-separated photo stems, e.g. sheet01_distorted1")
+    ap.add_argument("--pattern", default=PHOTO_RE.pattern, help="regex for input file names (default: our photos)")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--device", default="cuda", help="cuda (default; stops if no GPU is visible) or cpu")
     ap.add_argument("--antialias", action="store_true", help="antialiased downscale (the repo doesn't)")
@@ -355,9 +373,10 @@ def main():
         print(f"SELFTEST PASSED -> {out}", flush=True)
         return
 
-    photos = find_photos(args.inputs, set(args.only.split(",")) if args.only else None, args.limit)
+    photos = find_photos(args.inputs, set(args.only.split(",")) if args.only else None, args.limit,
+                         re.compile(args.pattern))
     if not photos:
-        sys.exit(f"no photos named sheetNN_distortedK.png under {args.inputs}")
+        sys.exit(f"no files matching {args.pattern} under {args.inputs}")
     (out / env_name).write_text(json.dumps(info, indent=2))
     summary = out / "summary.csv"
     new_file = not summary.exists()
@@ -379,7 +398,7 @@ def main():
                     torch.cuda.reset_peak_memory_stats(device)
                     torch.cuda.synchronize(device)
                 t0 = time.time()
-                r = run_one(benet, gen, rgb, size, device, args.antialias, args.mode)
+                r = run_one(benet, gen, rgb, net_size(size, rgb.shape), device, args.antialias, args.mode)
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
                 secs = time.time() - t0

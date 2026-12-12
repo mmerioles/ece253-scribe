@@ -1,4 +1,4 @@
-"""Training data for fine-tuning BEDSR-Net (see FINETUNE_PLAN.md).
+"""Training data for fine-tuning BEDSR-Net (see README.md).
 
 FontCrops     clean handwriting-like crops rendered from OFL fonts, stroke width matched to inference
               at 2048x1536 (our photos: ~8.5 px there).
